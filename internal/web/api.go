@@ -43,12 +43,12 @@ func (s *Server) apiBootstrap(w http.ResponseWriter, r *http.Request, u *store.U
 		feeds = []*store.Feed{}
 	}
 	writeJSON(w, map[string]any{
-		"user":    map[string]any{"id": u.ID, "username": u.Username, "is_admin": u.IsAdmin, "email": u.Email},
-		"prefs":   u.Prefs,
-		"folders": folders,
-		"feeds":   feeds,
-		"counts":  s.Store.Counts(ctx, u.ID),
-		"site":    s.Settings.SiteName(),
+		"user":        map[string]any{"id": u.ID, "username": u.Username, "is_admin": u.IsAdmin, "email": u.Email},
+		"prefs":       u.Prefs,
+		"folders":     folders,
+		"feeds":       feeds,
+		"counts":      s.Store.Counts(ctx, u.ID),
+		"site":        s.Settings.SiteName(),
 		"server_time": time.Now().Unix(),
 	})
 }
@@ -261,12 +261,12 @@ func (s *Server) apiDiscover(w http.ResponseWriter, r *http.Request, u *store.Us
 }
 
 type createFeedReq struct {
-	Kind        string `json:"kind"`
-	URL         string `json:"url"`
+	Kind        string          `json:"kind"`
+	URL         string          `json:"url"`
 	Config      json.RawMessage `json:"config"`
-	Title       string `json:"title"`
-	FolderID    *int64 `json:"folder_id"`
-	FullContent bool   `json:"full_content"`
+	Title       string          `json:"title"`
+	FolderID    *int64          `json:"folder_id"`
+	FullContent bool            `json:"full_content"`
 }
 
 func (s *Server) apiCreateFeed(w http.ResponseWriter, r *http.Request, u *store.User) {

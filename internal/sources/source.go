@@ -30,6 +30,7 @@ type Entry struct {
 	Title       string
 	Author      string
 	ContentHTML string
+	Summary     string // optional plain-text summary (otherwise derived from ContentHTML)
 	ImageURL    string
 	CommentsURL string
 	Published   time.Time

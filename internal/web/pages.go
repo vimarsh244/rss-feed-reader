@@ -266,7 +266,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request, u *store.User
 		"User": u, "Prefs": u.Prefs, "CSRF": csrf, "Users": rows, "Stats": s.Store.GlobalStats(ctx),
 		"Settings": s.adminSettings(), "Failing": failing, "Digests": digests,
 		"SMTPConfigured": s.Settings.SMTP().Configured(),
-		"Flash": r.URL.Query().Get("ok"), "Error": r.URL.Query().Get("err"),
+		"Flash":          r.URL.Query().Get("ok"), "Error": r.URL.Query().Get("err"),
 	})
 }
 

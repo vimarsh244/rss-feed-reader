@@ -1111,6 +1111,7 @@
   // ------------------------------------------------------------------ list menu, layouts, search
   function setLayout(l) {
     S.layout = l;
+    $("#app").dataset.layout = l;
     savePrefs({ view: l });
     const list = $("#items");
     list.className = "items layout-" + l;
@@ -1309,6 +1310,7 @@
     try { await bootstrap(); } catch (e) { fail(e); return; }
     applyTheme(S.prefs.theme || "system");
     S.layout = S.prefs.view || "list";
+    $("#app").dataset.layout = S.layout;
     S.unreadOnly = !!S.prefs.unread_only;
     const item = readURL();
     if (S.q) { $("#searchbar").hidden = false; $("#searchInput").value = S.q; }

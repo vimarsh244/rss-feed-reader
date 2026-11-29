@@ -171,7 +171,7 @@ func (s *Service) Refresh(ctx context.Context, f *store.Feed) (int, error) {
 		}
 		it := &store.Item{
 			FeedID: f.ID, UserID: f.UserID, GUID: truncate(e.GUID, 500), URL: e.URL, Title: e.Title, Author: e.Author,
-			Content: content, Summary: sanitize.Summary(content, 280), ImageURL: e.ImageURL,
+			Content: content, Summary: summaryOf(e, content), ImageURL: e.ImageURL,
 			CommentsURL: e.CommentsURL, Meta: meta, PublishedAt: e.Published.Unix(),
 		}
 		if it.Title == "" {
@@ -318,4 +318,11 @@ func firstNonEmpty(v ...string) string {
 		}
 	}
 	return ""
+}
+
+func summaryOf(e sources.Entry, content string) string {
+	if e.Summary != "" {
+		return sanitize.Truncate(strings.Join(strings.Fields(e.Summary), " "), 280)
+	}
+	return sanitize.Summary(content, 280)
 }

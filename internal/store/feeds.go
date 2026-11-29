@@ -472,7 +472,7 @@ type Stats struct {
 func (s *Store) GlobalStats(ctx context.Context) Stats {
 	var st Stats
 	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&st.Users)
-	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM feeds`).Scan(&st.Feeds)
+	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM feeds WHERE kind != 'saved'`).Scan(&st.Feeds)
 	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM items`).Scan(&st.Items)
 	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE read = 0`).Scan(&st.Unread)
 	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE starred = 1`).Scan(&st.Starred)
@@ -486,7 +486,7 @@ type UserStats struct {
 
 func (s *Store) UserStatsFor(ctx context.Context, userID int64) UserStats {
 	var st UserStats
-	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM feeds WHERE user_id = ?`, userID).Scan(&st.Feeds)
+	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM feeds WHERE user_id = ? AND kind != 'saved'`, userID).Scan(&st.Feeds)
 	s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(read = 0),0), COALESCE(SUM(starred),0) FROM items WHERE user_id = ?`, userID).Scan(&st.Items, &st.Unread, &st.Starred)
 	return st
 }

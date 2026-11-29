@@ -135,7 +135,7 @@ func (s *Service) itemView(it *store.Item, base string) ItemView {
 	json.Unmarshal([]byte(it.Meta), &meta)
 	switch meta["type"] {
 	case "hn":
-		iv.Badge = fmt.Sprintf("▲ %v · %v comments", num(meta["points"]), num(meta["comments"]))
+		iv.Badge = fmt.Sprintf("▲ %v · %s", num(meta["points"]), plural(num(meta["comments"]), "comment"))
 		iv.Comments = it.CommentsURL
 		iv.Image = ""
 	case "pr":
@@ -145,7 +145,7 @@ func (s *Service) itemView(it *store.Item, base string) ItemView {
 	case "issue":
 		iv.Badge = "Issue"
 	case "mail":
-		iv.Badge = fmt.Sprintf("%v replies", num(meta["replies"]))
+		iv.Badge = plural(num(meta["replies"]), "reply")
 	}
 	return iv
 }
@@ -296,4 +296,14 @@ func humanAgo(t time.Time) string {
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 	}
 	return t.Format("Jan 2")
+}
+
+func plural(n, word string) string {
+	if n == "1" {
+		return n + " " + word
+	}
+	if strings.HasSuffix(word, "y") {
+		return n + " " + strings.TrimSuffix(word, "y") + "ies"
+	}
+	return n + " " + word + "s"
 }

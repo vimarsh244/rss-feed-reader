@@ -161,6 +161,7 @@ try {
   if (want("mobile")) {
     await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     await p.size(390, 844, true);
+    await p.goto(BASE + "/settings"); // leave the email preview (its CSP blocks API calls)
     await openApp(`/?view=all`, "oled");
     await p.shot("mobile-list");
     const id = await firstItem(`feed=${await feedId("rss")}`);

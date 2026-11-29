@@ -493,6 +493,7 @@ body.app-body { overflow: hidden; }
    Responsive
    ========================================================================== */
 @media (max-width: 1240px) { :root { --list-w: 360px; --sidebar-w: 250px; } }
+@media (min-width: 1021px) { .app[data-layout="magazine"] { grid-template-columns: var(--sidebar-w) minmax(0, 1.3fr) minmax(0, 1fr); } }
 @media (max-width: 1020px) {
   .app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
   .app .reader-pane { position: fixed; inset: 0 0 0 var(--sidebar-w); z-index: 20; transform: translateX(100%); transition: transform .26s var(--ease); box-shadow: var(--shadow-lg); }
@@ -517,6 +518,10 @@ body.app-body { overflow: hidden; }
   .modal { width: 100%; border-radius: 18px 18px 0 0; max-height: 92dvh; padding-bottom: env(safe-area-inset-bottom); }
   .reader-bar { padding: 8px 8px; }
   .reader-bar .hide-sm { display: none; }
+  .source-switch { padding: 8px 6px 8px 12px; }
+  .source-switch .note { flex: 1 1 100%; }
+  .source-switch .seg { margin-left: -6px; }
+  .content { line-height: 1.62; }
 }
 
 /* ==========================================================================

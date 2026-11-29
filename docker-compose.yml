@@ -1,7 +1,6 @@
 services:
   feedreader:
     build: .
-    # image: ghcr.io/vimarsh244/rss-feed-reader:latest
     restart: unless-stopped
     ports:
       - "8080:8080"

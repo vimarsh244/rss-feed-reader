@@ -156,6 +156,7 @@ func (a *Arxiv) Fetch(ctx context.Context, r Request) (*Result, error) {
 			Title:       strings.Join(strings.Fields(it.Title), " "),
 			Author:      author,
 			ContentHTML: content,
+			Summary:     abstract,
 			CommentsURL: links["alphaxiv"],
 			Published:   pub,
 			Meta: map[string]any{

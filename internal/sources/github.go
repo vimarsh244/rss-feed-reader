@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed"
+
+	"github.com/vimarsh244/rss-feed-reader/internal/sanitize"
 )
 
 // GitHubConfig selects what to follow in a repository.
@@ -198,6 +200,7 @@ func (g *GitHub) mergedPRs(ctx context.Context, base string, c GitHubConfig, res
 			Title:       fmt.Sprintf("#%d %s", p.Number, p.Title),
 			Author:      p.User.Login,
 			ContentHTML: header + body,
+			Summary:     sanitize.Text(p.BodyHTML),
 			Published:   t,
 			ImageURL:    "",
 			Meta: map[string]any{
