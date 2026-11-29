@@ -1,0 +1,7 @@
+.git
+data
+docs/screenshots
+*.db
+*.db-*
+.env
+feedreader
