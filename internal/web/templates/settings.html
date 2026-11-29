@@ -1,0 +1,139 @@
+{{define "title"}}Settings · {{.SiteName}}{{end}}
+{{define "bodyclass"}}page-body{{end}}
+{{define "body"}}
+{{template "icons"}}
+<header class="page-top">
+  <a class="btn ghost" href="/"><svg><use href="#i-arrow-left"/></svg>Back to reader</a>
+  <div class="brand"><span class="brand-mark"></span>{{.SiteName}}</div>
+  <span class="grow"></span>
+  {{if .User.IsAdmin}}<a class="btn ghost" href="/admin"><svg><use href="#i-shield"/></svg>Admin</a>{{end}}
+</header>
+<div class="page">
+  <nav class="page-nav">
+    <h2>Settings</h2>
+    <a href="#digest"><svg><use href="#i-mail"/></svg>Email digest</a>
+    <a href="#reading"><svg><use href="#i-type"/></svg>Reading &amp; appearance</a>
+    <a href="#later"><svg><use href="#i-bookmark"/></svg>Read later</a>
+    <a href="#import"><svg><use href="#i-upload"/></svg>Import &amp; export</a>
+    <a href="#account"><svg><use href="#i-shield"/></svg>Account</a>
+  </nav>
+  <main class="page-main">
+    {{with .Flash}}<div class="alert ok">{{.}}</div>{{end}}
+    {{with .Error}}<div class="alert error">{{.}}</div>{{end}}
+
+    <div class="stat-row">
+      <div class="stat"><b>{{.Stats.Feeds}}</b><span>subscriptions</span></div>
+      <div class="stat"><b>{{.Stats.Unread}}</b><span>unread</span></div>
+      <div class="stat"><b>{{.Stats.Starred}}</b><span>starred</span></div>
+      <div class="stat"><b>{{.Stats.Items}}</b><span>articles stored</span></div>
+    </div>
+
+    <section class="card" id="digest">
+      <h2><svg><use href="#i-mail"/></svg>Email digest</h2>
+      <p class="muted">Get a beautifully formatted summary of what's new in your feeds, delivered to your inbox.</p>
+      {{if not .SMTPConfigured}}<div class="alert warn">Email isn't configured on this server yet{{if .User.IsAdmin}} — set it up in <a href="/admin#settings">Admin → Settings</a>{{else}}. Ask your administrator to configure SMTP{{end}}.</div>{{end}}
+      <form method="post" class="form-grid">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="section" value="digest">
+        <label class="span2">Send digests to<input type="email" name="email" value="{{.User.Email}}" placeholder="you@example.com"></label>
+        <fieldset class="span2 radio-cards">
+          <legend>Frequency</legend>
+          <label><input type="radio" name="digest_frequency" value="off" {{if eq .User.DigestFrequency "off"}}checked{{end}}><span><b>Off</b><small>No emails</small></span></label>
+          <label><input type="radio" name="digest_frequency" value="daily" {{if eq .User.DigestFrequency "daily"}}checked{{end}}><span><b>Daily</b><small>Every morning</small></span></label>
+          <label><input type="radio" name="digest_frequency" value="weekly" {{if eq .User.DigestFrequency "weekly"}}checked{{end}}><span><b>Weekly</b><small>Once a week</small></span></label>
+        </fieldset>
+        <label>Time of day<select name="digest_hour">{{$h := .User.DigestHour}}{{range .Hours}}<option value="{{.}}" {{if eq . $h}}selected{{end}}>{{printf "%02d:00" .}}</option>{{end}}</select></label>
+        <label>Day (weekly)<select name="digest_weekday">{{$d := .User.DigestWeekday}}{{range $i, $n := .Weekdays}}<option value="{{$i}}" {{if eq $i $d}}selected{{end}}>{{$n}}</option>{{end}}</select></label>
+        <label>Timezone<input name="timezone" id="tzInput" value="{{.User.Timezone}}" list="tzList" placeholder="Europe/London"></label>
+        <label>Max items per feed<input type="number" name="digest_max_per_feed" min="1" max="50" value="{{.User.DigestMaxPerFeed}}"></label>
+        <label class="check span2"><input type="checkbox" name="digest_unread_only" {{if .User.DigestUnreadOnly}}checked{{end}}> Only include articles I haven't read yet</label>
+        <p class="muted small span2">Choose which feeds appear in the digest from each feed's settings in the reader. {{with .NextDigest}}Next digest: <b>{{.}}</b>.{{end}}</p>
+        <div class="span2 btn-row">
+          <button class="btn primary">Save digest settings</button>
+          <a class="btn" href="/settings/digest/preview" target="_blank">Preview email</a>
+        </div>
+      </form>
+      <form method="post" class="inline-form">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="section" value="send_digest">
+        <button class="btn ghost" {{if or (not .SMTPConfigured) (not .User.Email)}}disabled{{end}}><svg><use href="#i-mail"/></svg>Send me a test digest now</button>
+      </form>
+    </section>
+
+    <section class="card" id="reading">
+      <h2><svg><use href="#i-type"/></svg>Reading &amp; appearance</h2>
+      <form method="post" class="form-grid">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="section" value="reading">
+        <fieldset class="span2 theme-picker">
+          <legend>Theme</legend>
+          {{range $t := (list "system" "light" "dark" "oled")}}<label class="theme-swatch t-{{$t}}"><input type="radio" name="theme" value="{{$t}}" {{if eq $.Prefs.Theme $t}}checked{{end}}><span class="sw"><i></i><i></i><i></i></span><b>{{if eq $t "oled"}}OLED black{{else if eq $t "system"}}System{{else if eq $t "light"}}Light{{else}}Dark{{end}}</b></label>{{end}}
+        </fieldset>
+        <fieldset class="span2 accent-picker">
+          <legend>Accent colour</legend>
+          {{range $a := (list "orange" "indigo" "teal" "rose" "violet" "blue" "green")}}<label class="accent a-{{$a}}" title="{{$a}}"><input type="radio" name="accent" value="{{$a}}" {{if eq $.Prefs.Accent $a}}checked{{end}}><span></span></label>{{end}}
+        </fieldset>
+        <label>Default layout<select name="view">
+          <option value="list" {{if eq .Prefs.View "list"}}selected{{end}}>List</option>
+          <option value="cards" {{if eq .Prefs.View "cards"}}selected{{end}}>Cards</option>
+          <option value="magazine" {{if eq .Prefs.View "magazine"}}selected{{end}}>Magazine</option></select></label>
+        <label>Article font<select name="font_family">
+          <option value="serif" {{if eq .Prefs.FontFamily "serif"}}selected{{end}}>Serif</option>
+          <option value="sans" {{if eq .Prefs.FontFamily "sans"}}selected{{end}}>Sans-serif</option>
+          <option value="mono" {{if eq .Prefs.FontFamily "mono"}}selected{{end}}>Monospace</option></select></label>
+        <label>Font size<input type="number" name="font_size" min="12" max="30" value="{{.Prefs.FontSize}}"></label>
+        <label>Line width<select name="content_width">
+          <option value="narrow" {{if eq .Prefs.ContentWidth "narrow"}}selected{{end}}>Narrow</option>
+          <option value="normal" {{if eq .Prefs.ContentWidth "normal"}}selected{{end}}>Normal</option>
+          <option value="wide" {{if eq .Prefs.ContentWidth "wide"}}selected{{end}}>Wide</option></select></label>
+        <label class="check span2"><input type="checkbox" name="open_full_by_default" {{if .Prefs.OpenFullByDefault}}checked{{end}}> Show the full article inside the reader when available (instead of the feed summary)</label>
+        <label class="check span2"><input type="checkbox" name="mark_read_on_open" {{if .Prefs.MarkReadOnOpen}}checked{{end}}> Mark articles as read when opened</label>
+        <label class="check span2"><input type="checkbox" name="mark_read_on_scroll" {{if .Prefs.MarkReadOnScroll}}checked{{end}}> Mark articles as read when scrolled past in the list</label>
+        <label class="check span2"><input type="checkbox" name="unread_only" {{if .Prefs.UnreadOnly}}checked{{end}}> Show only unread articles by default</label>
+        <label class="check span2"><input type="checkbox" name="sort_oldest" {{if .Prefs.SortOldest}}checked{{end}}> Oldest first</label>
+        <div class="span2"><button class="btn primary">Save preferences</button></div>
+      </form>
+    </section>
+
+    <section class="card" id="later">
+      <h2><svg><use href="#i-bookmark"/></svg>Read later</h2>
+      <p class="muted">Save any web page to your <b>Read later</b> list — the article text is pulled in so you can read it here, distraction-free.</p>
+      <ul class="bullets">
+        <li><b>Bookmarklet:</b> drag this to your bookmarks bar → <a class="bookmarklet" href="{{.Bookmarklet}}">+ Read later</a></li>
+        <li><b>On your phone:</b> install this site to your home screen (“Add to Home Screen”), then use the share sheet → <i>{{.SiteName}}</i>.</li>
+        <li><b>In the reader:</b> press <kbd>L</kbd> or use the bookmark button next to “Add”.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="import">
+      <h2><svg><use href="#i-upload"/></svg>Import &amp; export</h2>
+      <p class="muted">Move your subscriptions from Feedly, Inoreader, Feedbin, Miniflux, NetNewsWire… using OPML. Folders (including nested ones) are preserved.</p>
+      <form method="post" enctype="multipart/form-data" class="inline-form">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="section" value="opml">
+        <input type="file" name="opml" accept=".opml,.xml,text/xml,application/xml" required>
+        <button class="btn primary">Import OPML</button>
+        <a class="btn" href="/export.opml">Export OPML</a>
+      </form>
+    </section>
+
+    <section class="card" id="account">
+      <h2><svg><use href="#i-shield"/></svg>Account</h2>
+      <p class="muted">Signed in as <b>{{.User.Username}}</b>{{if .User.IsAdmin}} · administrator{{end}}.</p>
+      <form method="post" class="form-grid">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="section" value="password">
+        <input type="text" name="username" value="{{.User.Username}}" autocomplete="username" hidden>
+        <label class="span2">Current password<input type="password" name="current" autocomplete="current-password" required></label>
+        <label>New password<input type="password" name="new" minlength="8" autocomplete="new-password" required></label>
+        <label>Confirm new password<input type="password" name="new2" minlength="8" autocomplete="new-password" required></label>
+        <div class="span2"><button class="btn">Change password</button></div>
+      </form>
+    </section>
+  </main>
+</div>
+<datalist id="tzList"></datalist>
+<script>
+try {
+  var dl = document.getElementById("tzList");
+  (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : []).forEach(function (z) { var o = document.createElement("option"); o.value = z; dl.appendChild(o); });
+  var tz = document.getElementById("tzInput");
+  if (tz && (!tz.value || tz.value === "UTC")) tz.placeholder = Intl.DateTimeFormat().resolvedOptions().timeZone;
+} catch (e) {}
+</script>
+{{end}}

@@ -246,10 +246,57 @@ func (s *Service) ExtractNow(ctx context.Context, userID, itemID int64, via stri
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.extractAndStore(ctx, it.ID, it.URL, via); err != nil {
+	target := it.URL
+	var meta map[string]any
+	json.Unmarshal([]byte(it.Meta), &meta)
+	if h, ok := meta["html_url"].(string); ok && h != "" {
+		target = h // arXiv: the HTML rendering of the full paper
+	}
+	if _, err := s.extractAndStore(ctx, it.ID, target, via); err != nil {
 		return nil, err
 	}
 	return s.Store.GetItem(ctx, userID, itemID)
+}
+
+// SaveURL stores any web page in the user's "Saved pages" feed and the read-later queue.
+func (s *Service) SaveURL(ctx context.Context, userID int64, pageURL, title string) (*store.Item, error) {
+	pageURL = strings.TrimSpace(pageURL)
+	if !strings.HasPrefix(pageURL, "http://") && !strings.HasPrefix(pageURL, "https://") {
+		return nil, errors.New("only http(s) links can be saved")
+	}
+	f, err := s.Store.SavedFeed(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	// Already saved? Just re-queue it.
+	var existing int64
+	s.Store.DB.QueryRowContext(ctx, `SELECT id FROM items WHERE feed_id = ? AND guid = ?`, f.ID, pageURL).Scan(&existing)
+	if existing == 0 {
+		it := &store.Item{FeedID: f.ID, UserID: userID, GUID: pageURL, URL: pageURL, Title: strings.TrimSpace(title), PublishedAt: time.Now().Unix(),
+			Meta: `{"type":"saved"}`}
+		if it.Title == "" {
+			it.Title = pageURL
+		}
+		id, _, err := s.Store.InsertItem(ctx, it, false)
+		if err != nil {
+			return nil, err
+		}
+		existing = id
+		cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		r, xerr := s.Extractor.Extract(cctx, pageURL)
+		cancel()
+		if xerr == nil {
+			s.Store.SetFullContent(ctx, id, r.HTML, r.Source, "", r.Image, sanitize.Summary(r.HTML, 280))
+			if r.Title != "" && (title == "" || title == pageURL) {
+				s.Store.DB.ExecContext(ctx, `UPDATE items SET title = ?, author = ? WHERE id = ?`, r.Title, r.Byline, id)
+			}
+		} else {
+			s.Store.SetFullContent(ctx, id, "", "", truncate(xerr.Error(), 500), "", "")
+		}
+	}
+	s.Store.SetLater(ctx, userID, existing, true)
+	s.Store.SetRead(ctx, userID, []int64{existing}, false)
+	return s.Store.GetItem(ctx, userID, existing)
 }
 
 func jitter(d time.Duration) time.Duration {

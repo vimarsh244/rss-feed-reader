@@ -1,0 +1,28 @@
+{{define "title"}}Sign in · {{.SiteName}}{{end}}
+{{define "bodyclass"}}auth{{end}}
+{{define "body"}}
+<main class="auth-wrap">
+  <div class="auth-art" aria-hidden="true">
+    <div class="auth-art-inner">
+      <div class="brand big"><span class="brand-mark"></span>{{.SiteName}}</div>
+      <p class="auth-tagline">Everything you follow — blogs, newsletters, GitHub, Hacker News, mailing lists and papers — in one calm place.</p>
+      <ul class="auth-points">
+        <li>Full articles fetched for you, no tab-hopping</li>
+        <li>Merged pull requests &amp; releases from the repos you care about</li>
+        <li>A daily or weekly digest in your inbox</li>
+      </ul>
+    </div>
+  </div>
+  <form class="auth-card" method="post" action="/login">
+    <div class="brand"><span class="brand-mark"></span>{{.SiteName}}</div>
+    <h1>Welcome back</h1>
+    <p class="muted">Sign in to catch up on your feeds.</p>
+    {{with .Error}}<div class="alert error">{{.}}</div>{{end}}
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label>Username<input name="username" autocomplete="username" autocapitalize="none" required autofocus value="{{.Username}}"></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary block" type="submit">Sign in</button>
+    {{if .SignupAllowed}}<p class="auth-alt">New here? <a href="/signup">Create an account</a></p>{{end}}
+  </form>
+</main>
+{{end}}

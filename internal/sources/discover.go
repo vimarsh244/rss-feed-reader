@@ -57,6 +57,10 @@ func Discover(ctx context.Context, env *Env, input string) ([]Candidate, error) 
 		b, _ := json.Marshal(cfg)
 		return []Candidate{{Kind: KindHackerNews, URL: "hn:" + cfg.List, Config: string(b), Title: cfg.Title(), Site: "https://news.ycombinator.com/", FullContent: true}}, nil
 	}
+	// arXiv categories
+	if c, ok := ParseArxivInput(in); ok {
+		return []Candidate{ArxivCandidate(c)}, nil
+	}
 	// GitHub repository
 	if strings.Contains(low, "github.com/") {
 		if o, r, ok := ParseGitHubRepo(in); ok {

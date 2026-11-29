@@ -18,6 +18,15 @@ type ApacheConfig struct {
 	List   string `json:"list"`   // e.g. "dev"
 	Domain string `json:"domain"` // e.g. "kafka.apache.org"
 	Host   string `json:"host,omitempty"`
+	// IncludeBots keeps automated Jira/GitHub/CI notification threads (hidden by default).
+	IncludeBots bool `json:"include_bots,omitempty"`
+}
+
+var botSubjectRe = regexp.MustCompile(`(?i)^\s*(re:\s*)?\[(jira|github|gitbox|pr|ci|jenkins|build|commits?)\]|^\s*\[(GitHub|jira)\]|^\s*(build failed|build is back|jenkins build)`)
+var botFromRe = regexp.MustCompile(`(?i)\((jira|github|gitbox)\)|via github|gitbox@|jira@|notifications@github|jenkins@|buildbot`)
+
+func isBotThread(subject, from string) bool {
+	return botSubjectRe.MatchString(subject) || botFromRe.MatchString(from)
 }
 
 func (c ApacheConfig) host() string {
@@ -144,6 +153,9 @@ func (a *Apache) Fetch(ctx context.Context, r Request) (*Result, error) {
 		seenSubj[key] = true
 		guid := "thread-" + hashGUID(c.Address(), key)
 		em := byID[t.TID]
+		if !c.IncludeBots && isBotThread(t.Subject, em.From) {
+			continue
+		}
 		body := em.Body
 		// fetch the complete body of new threads only
 		if (r.Seen == nil || !r.Seen(guid)) && fetched < 25 {

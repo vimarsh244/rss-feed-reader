@@ -1,0 +1,127 @@
+{{define "title"}}Admin · {{.SiteName}}{{end}}
+{{define "bodyclass"}}page-body{{end}}
+{{define "body"}}
+{{template "icons"}}
+<header class="page-top">
+  <a class="btn ghost" href="/"><svg><use href="#i-arrow-left"/></svg>Back to reader</a>
+  <div class="brand"><span class="brand-mark"></span>{{.SiteName}} <span class="badge">Admin</span></div>
+  <span class="grow"></span>
+  <a class="btn ghost" href="/settings"><svg><use href="#i-settings"/></svg>My settings</a>
+</header>
+<div class="page">
+  <nav class="page-nav">
+    <h2>Admin</h2>
+    <a href="#overview"><svg><use href="#i-inbox"/></svg>Overview</a>
+    <a href="#settings"><svg><use href="#i-settings"/></svg>Server settings</a>
+    <a href="#users"><svg><use href="#i-shield"/></svg>Users</a>
+    <a href="#feeds"><svg><use href="#i-alert"/></svg>Feed health</a>
+    <a href="#digests"><svg><use href="#i-mail"/></svg>Digest log</a>
+  </nav>
+  <main class="page-main">
+    {{with .Flash}}<div class="alert ok">{{.}}</div>{{end}}
+    {{with .Error}}<div class="alert error">{{.}}</div>{{end}}
+
+    <section id="overview">
+      <div class="stat-row">
+        <div class="stat"><b>{{.Stats.Users}}</b><span>users</span></div>
+        <div class="stat"><b>{{.Stats.Feeds}}</b><span>subscriptions</span></div>
+        <div class="stat"><b>{{.Stats.Items}}</b><span>articles</span></div>
+        <div class="stat {{if .Stats.FailingFeeds}}warn{{end}}"><b>{{.Stats.FailingFeeds}}</b><span>failing feeds</span></div>
+      </div>
+      <form method="post" class="inline-form">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="refresh_all">
+        <button class="btn"><svg><use href="#i-refresh"/></svg>Refresh every feed now</button>
+      </form>
+    </section>
+
+    <section class="card" id="settings">
+      <h2><svg><use href="#i-settings"/></svg>Server settings</h2>
+      <p class="muted">Values come from environment variables. Anything you change here is saved in the database and overrides the environment until you reset it.</p>
+      <form method="post" class="settings-table">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="settings">
+        {{range .Settings}}
+        <div class="setting-row">
+          <div class="setting-label"><b>{{.Label}}</b><small class="muted">{{.Help}}</small></div>
+          <div class="setting-input">
+            {{if eq .Type "bool"}}<label class="switch"><input type="checkbox" name="{{.Key}}" {{if eq .Value "true"}}checked{{end}}><span></span></label>
+            {{else if eq .Type "select"}}<select name="{{.Key}}">{{$v := .Value}}{{range .Options}}<option {{if eq . $v}}selected{{end}}>{{.}}</option>{{end}}</select>
+            {{else if eq .Type "secret"}}<input type="password" name="{{.Key}}" value="{{.Value}}" placeholder="not set" autocomplete="new-password">
+            {{else}}<input type="{{.Type}}" name="{{.Key}}" value="{{.Value}}">{{end}}
+          </div>
+          <div class="setting-src">{{if .Overridden}}<span class="badge accent">overridden</span><button class="link-btn" form="reset-{{.Key}}">reset</button>{{else}}<span class="badge">env</span>{{end}}</div>
+        </div>
+        {{end}}
+        <div class="btn-row"><button class="btn primary">Save settings</button></div>
+      </form>
+      {{range .Settings}}<form id="reset-{{.Key}}" method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="reset_setting"><input type="hidden" name="key" value="{{.Key}}"></form>{{end}}
+      <h3>Test email</h3>
+      <form method="post" class="inline-form">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="test_email">
+        <input type="email" name="to" placeholder="{{if .User.Email}}{{.User.Email}}{{else}}you@example.com{{end}}">
+        <button class="btn" {{if not .SMTPConfigured}}disabled title="Configure SMTP host and From address first"{{end}}><svg><use href="#i-mail"/></svg>Send test email</button>
+      </form>
+    </section>
+
+    <section class="card" id="users">
+      <h2><svg><use href="#i-shield"/></svg>Users</h2>
+      <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>User</th><th>Digest</th><th>Feeds</th><th>Articles</th><th>Last sign-in</th><th></th></tr></thead>
+        <tbody>
+        {{range .Users}}
+          <tr class="{{if .Disabled}}dim{{end}}">
+            <td><b>{{.Username}}</b>{{if .IsAdmin}} <span class="badge accent">admin</span>{{end}}{{if .Disabled}} <span class="badge">disabled</span>{{end}}<br><small class="muted">{{if .Email}}{{.Email}}{{else}}no email{{end}}</small></td>
+            <td>{{.DigestFrequency}}</td>
+            <td>{{.Stats.Feeds}}</td>
+            <td>{{.Stats.Items}}</td>
+            <td><small>{{time .LastLoginAt}}</small></td>
+            <td class="actions">
+              {{if ne .ID $.User.ID}}
+              <details class="menu"><summary class="icon-btn"><svg><use href="#i-more"/></svg></summary>
+                <div class="menu-body">
+                  <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user_id" value="{{.ID}}"><input type="hidden" name="action" value="toggle_admin"><button>{{if .IsAdmin}}Remove admin{{else}}Make admin{{end}}</button></form>
+                  <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user_id" value="{{.ID}}"><input type="hidden" name="action" value="toggle_disabled"><button>{{if .Disabled}}Enable account{{else}}Disable account{{end}}</button></form>
+                  <form method="post" class="pw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user_id" value="{{.ID}}"><input type="hidden" name="action" value="reset_password"><input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button>Set</button></form>
+                  <form method="post" onsubmit="return confirm('Delete {{.Username}} and all of their data?')"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user_id" value="{{.ID}}"><input type="hidden" name="action" value="delete_user"><button class="danger">Delete user</button></form>
+                </div>
+              </details>
+              {{else}}<small class="muted">you</small>{{end}}
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      </div>
+      <h3>Create a user</h3>
+      <form method="post" class="inline-form wrap">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="create_user">
+        <input name="username" placeholder="username" required autocomplete="off">
+        <input name="email" type="email" placeholder="email (optional)">
+        <input name="password" type="password" placeholder="password (8+ chars)" minlength="8" required autocomplete="new-password">
+        <label class="check"><input type="checkbox" name="is_admin"> admin</label>
+        <button class="btn primary">Create</button>
+      </form>
+    </section>
+
+    <section class="card" id="feeds">
+      <h2><svg><use href="#i-alert"/></svg>Feed health</h2>
+      {{if .Failing}}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Feed</th><th>User</th><th>Failures</th><th>Last error</th></tr></thead>
+        <tbody>{{range .Failing}}<tr><td><b>{{.Title}}</b><br><small class="muted mono">{{.URL}}</small></td><td>{{.Username}}</td><td>{{.ErrorCount}}</td><td><small>{{.Error}}</small></td></tr>{{end}}</tbody>
+      </table></div>
+      {{else}}<p class="muted">All feeds are fetching fine. 🎉</p>{{end}}
+    </section>
+
+    <section class="card" id="digests">
+      <h2><svg><use href="#i-mail"/></svg>Digest log</h2>
+      {{if .Digests}}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>When</th><th>User</th><th>Items</th><th>Status</th></tr></thead>
+        <tbody>{{range .Digests}}<tr><td><small>{{time .SentAt}}</small></td><td>{{.Username}}</td><td>{{.ItemCount}}</td><td>{{if eq .Status "sent"}}<span class="badge ok">sent</span>{{else}}<span class="badge err" title="{{.Error}}">failed</span> <small class="muted">{{.Error}}</small>{{end}}</td></tr>{{end}}</tbody>
+      </table></div>
+      {{else}}<p class="muted">No digests sent yet.</p>{{end}}
+    </section>
+  </main>
+</div>
+{{end}}

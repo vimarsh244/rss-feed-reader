@@ -387,6 +387,22 @@ func (s *Store) UpdateFeed(ctx context.Context, userID, id int64, p FeedPatch) e
 	return err
 }
 
+// SavedFeed returns the user's hidden "Saved pages" feed, creating it if needed.
+func (s *Store) SavedFeed(ctx context.Context, userID int64) (*Feed, error) {
+	f, err := scanFeed(s.DB.QueryRowContext(ctx, `SELECT `+feedCols+` FROM feeds WHERE user_id = ? AND kind = 'saved' LIMIT 1`, userID))
+	if err == nil {
+		return f, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO feeds(user_id, kind, url, title, paused, include_in_digest, created_at, icon_url) VALUES (?, 'saved', 'saved:', 'Saved pages', 1, 0, ?, '')`, userID, now())
+	if err != nil {
+		return nil, err
+	}
+	return s.SavedFeed(ctx, userID)
+}
+
 func (s *Store) DeleteFeed(ctx context.Context, userID, id int64) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM feeds WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {
@@ -400,7 +416,7 @@ func (s *Store) DeleteFeed(ctx context.Context, userID, id int64) error {
 
 // DueFeeds returns feeds whose next_fetch_at has passed.
 func (s *Store) DueFeeds(ctx context.Context, limit int) ([]*Feed, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+feedCols+` FROM feeds WHERE paused = 0 AND next_fetch_at <= ? ORDER BY next_fetch_at LIMIT ?`, now(), limit)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+feedCols+` FROM feeds WHERE paused = 0 AND kind != 'saved' AND next_fetch_at <= ? ORDER BY next_fetch_at LIMIT ?`, now(), limit)
 	if err != nil {
 		return nil, err
 	}

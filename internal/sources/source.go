@@ -21,6 +21,7 @@ const (
 	KindGitHub     = "github"
 	KindHackerNews = "hackernews"
 	KindApache     = "apache"
+	KindSaved      = "saved" // pages saved for later via "Save link"; never fetched
 )
 
 type Entry struct {
@@ -79,6 +80,7 @@ func NewRegistry(env *Env) *Registry {
 		KindGitHub:     &GitHub{env: env},
 		KindHackerNews: &HackerNews{env: env},
 		KindApache:     &Apache{env: env},
+		KindArxiv:      &Arxiv{env: env},
 	}}
 }
 

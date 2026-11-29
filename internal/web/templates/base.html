@@ -1,0 +1,29 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="en" data-theme="light" data-accent="{{with .Prefs}}{{.Accent}}{{else}}orange{{end}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-512.png">
+<title>{{block "title" .}}{{.SiteName}}{{end}}</title>
+<script>
+(function () {
+  var pref = {{with .Prefs}}{{.Theme}}{{else}}""{{end}};
+  try { if (!pref) pref = localStorage.getItem("theme") || "system"; else localStorage.setItem("theme", pref); } catch (e) {}
+  var resolved = pref === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.dataset.themePref = pref;
+})();
+</script>
+<link rel="stylesheet" href="/static/app.css?v={{.Version}}">
+</head>
+<body class="{{block "bodyclass" .}}{{end}}">
+{{template "body" .}}
+</body>
+</html>{{end}}

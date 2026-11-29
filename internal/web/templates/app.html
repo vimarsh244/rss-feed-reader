@@ -1,0 +1,81 @@
+{{define "title"}}{{.SiteName}}{{end}}
+{{define "bodyclass"}}app-body{{end}}
+{{define "body"}}
+{{template "icons"}}
+<div id="app" class="app" data-pane="list">
+  <aside class="sidebar" id="sidebar" aria-label="Subscriptions">
+    <div class="sb-head">
+      <a class="brand" href="/"><span class="brand-mark"></span><span>{{.SiteName}}</span></a>
+      <button class="icon-btn only-mobile" data-action="close-sidebar" aria-label="Close menu"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sb-actions">
+      <button class="btn primary grow" data-action="add"><svg><use href="#i-plus"/></svg>Add</button>
+      <button class="icon-btn bordered" data-action="save-link" title="Save a link for later (L)"><svg><use href="#i-bookmark-plus"/></svg></button>
+      <button class="icon-btn bordered" data-action="new-folder" title="New folder"><svg><use href="#i-folder-plus"/></svg></button>
+    </div>
+    <nav class="sb-scroll" id="nav"></nav>
+    <div class="sb-foot">
+      <button class="icon-btn" data-action="cycle-theme" title="Theme (T)"><svg><use href="#i-moon"/></svg></button>
+      <a class="icon-btn" href="/settings" title="Settings"><svg><use href="#i-settings"/></svg></a>
+      {{if .User.IsAdmin}}<a class="icon-btn" href="/admin" title="Admin"><svg><use href="#i-shield"/></svg></a>{{end}}
+      <button class="icon-btn" data-action="help" title="Keyboard shortcuts (?)"><svg><use href="#i-keyboard"/></svg></button>
+      <span class="grow"></span>
+      <span class="sb-user" title="Signed in as {{.User.Username}}">{{.User.Username}}</span>
+      <form method="post" action="/logout"><button class="icon-btn" title="Sign out"><svg><use href="#i-logout"/></svg></button></form>
+    </div>
+  </aside>
+  <div class="scrim" data-action="close-sidebar"></div>
+
+  <section class="list-pane" id="listPane" aria-label="Articles">
+    <header class="pane-head">
+      <button class="icon-btn only-mobile" data-action="open-sidebar" aria-label="Menu"><svg><use href="#i-menu"/></svg></button>
+      <div class="pane-title"><h1 id="listTitle">All articles</h1><span id="listSub" class="muted small"></span></div>
+      <div class="pane-tools">
+        <button class="icon-btn" data-action="search" title="Search (/)"><svg><use href="#i-search"/></svg></button>
+        <button class="icon-btn" data-action="refresh" title="Refresh (R)"><svg><use href="#i-refresh"/></svg></button>
+        <button class="icon-btn" data-action="mark-all" title="Mark all as read (Shift+A)"><svg><use href="#i-check-check"/></svg></button>
+        <button class="icon-btn" data-action="list-menu" title="View options"><svg><use href="#i-sliders"/></svg></button>
+      </div>
+    </header>
+    <div class="searchbar" id="searchbar" hidden>
+      <svg><use href="#i-search"/></svg>
+      <input id="searchInput" type="search" placeholder="Search titles, summaries and authors…" autocomplete="off">
+      <button class="icon-btn" data-action="close-search"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="filterbar" id="filterbar">
+      <div class="seg" role="tablist">
+        <button data-filter="all" role="tab">All</button>
+        <button data-filter="unread" role="tab">Unread</button>
+      </div>
+      <span class="grow"></span>
+      <div class="seg seg-icons" title="Layout">
+        <button data-layout="list" title="List"><svg><use href="#i-list"/></svg></button>
+        <button data-layout="cards" title="Cards"><svg><use href="#i-cards"/></svg></button>
+        <button data-layout="magazine" title="Magazine"><svg><use href="#i-grid"/></svg></button>
+      </div>
+    </div>
+    <div class="list-scroll" id="listScroll">
+      <div id="items" class="items layout-list"></div>
+      <div id="listFoot" class="list-foot"></div>
+    </div>
+  </section>
+
+  <section class="reader-pane" id="readerPane" aria-label="Reader">
+    <div id="reader" class="reader empty">
+      <div class="reader-empty">
+        <svg class="big-icon"><use href="#i-rss"/></svg>
+        <p>Select an article to start reading</p>
+        <p class="muted small">Tip: press <kbd>j</kbd> / <kbd>k</kbd> to move, <kbd>?</kbd> for all shortcuts</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="popover" class="popover" hidden></div>
+
+<script>window.__BOOT__ = { csrf: {{.CSRF}}, admin: {{.User.IsAdmin}} };</script>
+<script src="/static/app.js?v={{.Version}}" defer></script>
+{{end}}
+

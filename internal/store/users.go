@@ -31,7 +31,7 @@ type Prefs struct {
 }
 
 func DefaultPrefs() Prefs {
-	return Prefs{Theme: "system", Accent: "indigo", View: "list", FontSize: 18, FontFamily: "serif", ContentWidth: "normal", MarkReadOnOpen: true, UnreadOnly: false, OpenFullByDefault: true}
+	return Prefs{Theme: "system", Accent: "orange", View: "list", FontSize: 18, FontFamily: "serif", ContentWidth: "normal", MarkReadOnOpen: true, UnreadOnly: false, OpenFullByDefault: true}
 }
 
 type User struct {

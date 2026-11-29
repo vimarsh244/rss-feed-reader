@@ -30,6 +30,7 @@ type Item struct {
 	FetchedAt     int64  `json:"fetched_at"`
 	Read          bool   `json:"read"`
 	Starred       bool   `json:"starred"`
+	Later         bool   `json:"later"`
 
 	// joined
 	FeedTitle string `json:"feed_title,omitempty"`
@@ -91,13 +92,15 @@ func (s *Store) where(ctx context.Context, q Query) (string, []any, error) {
 	switch q.View {
 	case "starred":
 		conds = append(conds, "i.starred = 1")
+	case "later":
+		conds = append(conds, "i.later = 1")
 	case "unread":
 		conds = append(conds, "i.read = 0")
 	case "today":
 		conds = append(conds, "i.published_at >= ?")
 		args = append(args, time.Now().Add(-24*time.Hour).Unix())
 	}
-	if q.UnreadOnly && q.View != "starred" {
+	if q.UnreadOnly && q.View != "starred" && q.View != "later" {
 		conds = append(conds, "i.read = 0")
 	}
 	if q.FeedID > 0 {
@@ -146,13 +149,13 @@ func ftsQuery(s string) string {
 	return strings.Join(parts, " AND ")
 }
 
-const itemListCols = `i.id, i.feed_id, i.url, i.title, i.author, i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.extract_source,
+const itemListCols = `i.id, i.feed_id, i.url, i.title, i.author, i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.later, i.extract_source,
 	COALESCE(NULLIF(f.custom_title,''), NULLIF(f.title,''), f.url), f.kind, f.site_url, f.icon_url`
 
 func scanListItem(rows *sql.Rows) (*Item, error) {
 	var it Item
 	err := rows.Scan(&it.ID, &it.FeedID, &it.URL, &it.Title, &it.Author, &it.Summary, &it.ImageURL, &it.CommentsURL, &it.Meta,
-		&it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.ExtractSource, &it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon)
+		&it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later, &it.ExtractSource, &it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon)
 	return &it, err
 }
 
@@ -164,6 +167,9 @@ func (s *Store) ListItems(ctx context.Context, q Query) ([]*Item, error) {
 	order := "i.published_at DESC, i.id DESC"
 	if q.View == "starred" && q.Search == "" {
 		order = "i.starred_at DESC, i.id DESC"
+	}
+	if q.View == "later" && q.Search == "" {
+		order = "i.later_at DESC, i.id DESC"
 	}
 	if q.Before > 0 || q.BeforeID > 0 {
 		if q.Oldest {
@@ -199,11 +205,11 @@ func (s *Store) ListItems(ctx context.Context, q Query) ([]*Item, error) {
 func (s *Store) GetItem(ctx context.Context, userID, id int64) (*Item, error) {
 	var it Item
 	err := s.DB.QueryRowContext(ctx, `SELECT i.id, i.feed_id, i.user_id, i.guid, i.url, i.title, i.author, i.content, i.full_content, i.extract_source, i.extract_error,
-		i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred,
+		i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.later,
 		COALESCE(NULLIF(f.custom_title,''), NULLIF(f.title,''), f.url), f.kind, f.site_url, f.icon_url
 		FROM items i JOIN feeds f ON f.id = i.feed_id WHERE i.id = ? AND i.user_id = ?`, id, userID).Scan(
 		&it.ID, &it.FeedID, &it.UserID, &it.GUID, &it.URL, &it.Title, &it.Author, &it.Content, &it.FullContent, &it.ExtractSource, &it.ExtractError,
-		&it.Summary, &it.ImageURL, &it.CommentsURL, &it.Meta, &it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred,
+		&it.Summary, &it.ImageURL, &it.CommentsURL, &it.Meta, &it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later,
 		&it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -226,6 +232,11 @@ func (s *Store) SetRead(ctx context.Context, userID int64, ids []int64, read boo
 
 func (s *Store) SetStarred(ctx context.Context, userID, id int64, starred bool) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE items SET starred = ?, starred_at = ? WHERE user_id = ? AND id = ?`, b2i(starred), now(), userID, id)
+	return err
+}
+
+func (s *Store) SetLater(ctx context.Context, userID, id int64, later bool) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE items SET later = ?, later_at = ? WHERE user_id = ? AND id = ?`, b2i(later), now(), userID, id)
 	return err
 }
 
@@ -253,13 +264,14 @@ type Counts struct {
 	All     int `json:"all"`
 	Unread  int `json:"unread"`
 	Starred int `json:"starred"`
+	Later   int `json:"later"`
 	Today   int `json:"today"`
 }
 
 func (s *Store) Counts(ctx context.Context, userID int64) Counts {
 	var c Counts
-	s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(read = 0),0), COALESCE(SUM(starred),0), COALESCE(SUM(published_at >= ? AND read = 0),0) FROM items WHERE user_id = ?`,
-		time.Now().Add(-24*time.Hour).Unix(), userID).Scan(&c.All, &c.Unread, &c.Starred, &c.Today)
+	s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(read = 0),0), COALESCE(SUM(starred),0), COALESCE(SUM(later),0), COALESCE(SUM(published_at >= ? AND read = 0),0) FROM items WHERE user_id = ?`,
+		time.Now().Add(-24*time.Hour).Unix(), userID).Scan(&c.All, &c.Unread, &c.Starred, &c.Later, &c.Today)
 	return c
 }
 
@@ -285,7 +297,7 @@ func (s *Store) Cleanup(ctx context.Context, retentionDays int) (int64, error) {
 		return 0, nil
 	}
 	cutoff := time.Now().AddDate(0, 0, -retentionDays).Unix()
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM items WHERE starred = 0 AND published_at < ? AND fetched_at < ?`, cutoff, cutoff)
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM items WHERE starred = 0 AND later = 0 AND published_at < ? AND fetched_at < ?`, cutoff, cutoff)
 	if err != nil {
 		return 0, err
 	}
