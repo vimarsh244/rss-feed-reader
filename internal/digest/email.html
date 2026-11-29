@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{.Title}}</title>
+<style>
+  body { margin:0; padding:0; background:#f3f1ec; -webkit-text-size-adjust:100%; }
+  a { color:#e8590c; }
+  .card a.t { color:#1c1917; text-decoration:none; }
+  .card a.t:hover { text-decoration:underline; }
+  @media (max-width: 620px) {
+    .container { width:100% !important; }
+    .px { padding-left:18px !important; padding-right:18px !important; }
+    .thumb { display:none !important; }
+    .hero-title { font-size:26px !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    body, .bg { background:#000000 !important; }
+    .panel { background:#111111 !important; border-color:#262626 !important; }
+    .card a.t, .fg { color:#f5f5f4 !important; }
+    .muted { color:#a8a29e !important; }
+    .rule { border-color:#262626 !important; }
+    .pill { background:#1f1f1f !important; color:#fdba74 !important; }
+  }
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#f3f1ec;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{.Total}} new stories from {{.FeedCount}} feeds{{range $i, $g := .Groups}}{{if lt $i 3}} · {{$g.Title}}{{end}}{{end}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" style="background:#f3f1ec;">
+<tr><td align="center" style="padding:28px 12px;">
+  <table role="presentation" width="620" cellpadding="0" cellspacing="0" border="0" class="container" style="width:620px;max-width:620px;">
+    <!-- header -->
+    <tr><td class="px" style="padding:0 28px 18px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;letter-spacing:.02em;color:#1c1917;" class="fg">
+          <span style="display:inline-block;width:22px;height:22px;border-radius:6px;background:#e8590c;color:#fff;text-align:center;line-height:22px;font-size:13px;margin-right:8px;vertical-align:middle;">&#9673;</span><span style="vertical-align:middle;">{{.SiteName}}</span>
+        </td>
+        <td align="right" class="muted" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#78716c;">{{.DateLabel}}</td>
+      </tr></table>
+    </td></tr>
+    <!-- hero -->
+    <tr><td class="panel px" style="background:#ffffff;border:1px solid #e7e5e4;border-radius:16px 16px 0 0;padding:32px 28px 22px 28px;">
+      <div class="muted" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#e8590c;">{{if eq .Period "weekly"}}Weekly digest{{else}}Daily digest{{end}}</div>
+      <div class="hero-title fg" style="font-family:Georgia,'Iowan Old Style','Times New Roman',serif;font-size:32px;line-height:1.15;font-weight:700;color:#1c1917;margin-top:8px;">{{.Title}}</div>
+      <div class="muted" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#57534e;margin-top:10px;">
+        {{if .Total}}<strong class="fg" style="color:#1c1917;">{{.Total}}</strong> new {{if eq .Total 1}}story{{else}}stories{{end}} from <strong class="fg" style="color:#1c1917;">{{.FeedCount}}</strong> {{if eq .FeedCount 1}}feed{{else}}feeds{{end}}, hand-picked by your subscriptions.{{else}}Nothing new since your last digest. Enjoy the quiet.{{end}}
+      </div>
+      {{if .Total}}
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;"><tr><td style="border-radius:999px;background:#e8590c;">
+        <a href="{{.BaseURL}}/?view=unread" style="display:inline-block;padding:11px 22px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px;">Open your reader &rarr;</a>
+      </td></tr></table>
+      {{end}}
+    </td></tr>
+    {{range .Groups}}
+    <tr><td class="panel px" style="background:#ffffff;border-left:1px solid #e7e5e4;border-right:1px solid #e7e5e4;padding:8px 28px 4px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="rule" style="border-top:1px solid #e7e5e4;padding-top:22px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          {{if .Icon}}<td style="padding-right:10px;vertical-align:middle;"><img src="{{.Icon}}" width="20" height="20" alt="" style="display:block;border-radius:5px;"></td>{{end}}
+          <td class="fg" style="vertical-align:middle;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#44403c;">{{.Title}}</td>
+        </tr></table>
+      </td></tr></table>
+      {{range .Items}}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="card" style="margin:14px 0 6px 0;"><tr>
+        <td style="vertical-align:top;">
+          <a class="t" href="{{.AppURL}}" style="font-family:Georgia,'Iowan Old Style','Times New Roman',serif;font-size:18px;line-height:1.3;font-weight:700;color:#1c1917;text-decoration:none;">{{.Title}}</a>
+          <div class="muted" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#a8a29e;margin-top:5px;">
+            {{if .Badge}}<span class="pill" style="display:inline-block;background:#fff1e6;color:#c2410c;border-radius:999px;padding:1px 8px;font-weight:600;margin-right:6px;">{{.Badge}}</span>{{end}}{{if .Author}}{{.Author}} · {{end}}{{.When}}
+          </div>
+          {{if .Summary}}<div class="muted" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#57534e;margin-top:7px;">{{.Summary}}</div>{{end}}
+          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;margin-top:8px;">
+            <a href="{{.AppURL}}" style="color:#e8590c;text-decoration:none;font-weight:600;">Read</a>
+            {{if .URL}}<span class="muted" style="color:#d6d3d1;"> &nbsp;·&nbsp; </span><a href="{{.URL}}" style="color:#78716c;text-decoration:none;">Original</a>{{end}}
+            {{if .Comments}}<span class="muted" style="color:#d6d3d1;"> &nbsp;·&nbsp; </span><a href="{{.Comments}}" style="color:#78716c;text-decoration:none;">Discussion</a>{{end}}
+          </div>
+        </td>
+        {{if .Image}}<td class="thumb" width="104" style="width:104px;padding-left:16px;vertical-align:top;"><a href="{{.AppURL}}"><img src="{{.Image}}" width="104" height="72" alt="" style="display:block;width:104px;height:72px;object-fit:cover;border-radius:10px;"></a></td>{{end}}
+      </tr></table>
+      {{end}}
+      {{if .More}}<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;margin:10px 0 8px 0;"><a href="{{$.BaseURL}}/?feed={{.FeedID}}" style="color:#e8590c;text-decoration:none;font-weight:600;">+ {{.More}} more from {{.Title}} &rarr;</a></div>{{end}}
+    </td></tr>
+    {{end}}
+    <tr><td class="panel" style="background:#ffffff;border:1px solid #e7e5e4;border-top:0;border-radius:0 0 16px 16px;height:24px;line-height:24px;font-size:0;">&nbsp;</td></tr>
+    <!-- footer -->
+    <tr><td class="px muted" align="center" style="padding:22px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#a8a29e;">
+      Sent to {{.Username}} by your self-hosted {{.SiteName}}.<br>
+      <a href="{{.SettingsURL}}" style="color:#78716c;">Change frequency or unsubscribe</a>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

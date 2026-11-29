@@ -82,11 +82,11 @@ type ghPull struct {
 	Head struct {
 		Ref string `json:"ref"`
 	} `json:"head"`
-	Comments     int    `json:"comments"`
-	Draft        bool   `json:"draft"`
-	PullRequest  *struct{} `json:"pull_request,omitempty"`
-	CreatedAt    string `json:"created_at"`
-	State        string `json:"state"`
+	Comments    int       `json:"comments"`
+	Draft       bool      `json:"draft"`
+	PullRequest *struct{} `json:"pull_request,omitempty"`
+	CreatedAt   string    `json:"created_at"`
+	State       string    `json:"state"`
 }
 
 type ghRelease struct {

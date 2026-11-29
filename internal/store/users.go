@@ -17,17 +17,17 @@ var ErrNotFound = errors.New("not found")
 
 // Prefs are per-user UI preferences stored as JSON.
 type Prefs struct {
-	Theme          string `json:"theme"`           // system | light | dark | oled
-	Accent         string `json:"accent"`          // accent colour name
-	View           string `json:"view"`            // list | cards | magazine
-	FontSize       int    `json:"font_size"`       // reader font size in px
-	FontFamily     string `json:"font_family"`     // sans | serif | mono
-	ContentWidth   string `json:"content_width"`   // narrow | normal | wide
-	MarkReadOnOpen bool   `json:"mark_read_on_open"`
-	MarkReadOnScroll bool `json:"mark_read_on_scroll"`
-	UnreadOnly     bool   `json:"unread_only"`
-	SortOldest     bool   `json:"sort_oldest"`
-	OpenFullByDefault bool `json:"open_full_by_default"`
+	Theme             string `json:"theme"`         // system | light | dark | oled
+	Accent            string `json:"accent"`        // accent colour name
+	View              string `json:"view"`          // list | cards | magazine
+	FontSize          int    `json:"font_size"`     // reader font size in px
+	FontFamily        string `json:"font_family"`   // sans | serif | mono
+	ContentWidth      string `json:"content_width"` // narrow | normal | wide
+	MarkReadOnOpen    bool   `json:"mark_read_on_open"`
+	MarkReadOnScroll  bool   `json:"mark_read_on_scroll"`
+	UnreadOnly        bool   `json:"unread_only"`
+	SortOldest        bool   `json:"sort_oldest"`
+	OpenFullByDefault bool   `json:"open_full_by_default"`
 }
 
 func DefaultPrefs() Prefs {

@@ -23,12 +23,12 @@ type Config struct {
 	AdminPassword string // ADMIN_PASSWORD
 	AdminEmail    string // ADMIN_EMAIL
 
-	FetchInterval  time.Duration // FETCH_INTERVAL, default 30m
-	FetchWorkers   int           // FETCH_WORKERS, default 4
-	RetentionDays  int           // RETENTION_DAYS, default 90 (starred items are kept forever)
-	GitHubToken    string        // GITHUB_TOKEN (optional, raises API rate limits)
-	UserAgent      string        // USER_AGENT for article fetching
-	ArchiveFallback bool         // ARCHIVE_FALLBACK, default true (archive.ph / Wayback)
+	FetchInterval   time.Duration // FETCH_INTERVAL, default 30m
+	FetchWorkers    int           // FETCH_WORKERS, default 4
+	RetentionDays   int           // RETENTION_DAYS, default 90 (starred items are kept forever)
+	GitHubToken     string        // GITHUB_TOKEN (optional, raises API rate limits)
+	UserAgent       string        // USER_AGENT for article fetching
+	ArchiveFallback bool          // ARCHIVE_FALLBACK, default true (archive.ph / Wayback)
 
 	SMTPHost     string // SMTP_HOST
 	SMTPPort     int    // SMTP_PORT, default 587
