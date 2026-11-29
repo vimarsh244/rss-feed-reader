@@ -1,0 +1,52 @@
+package sources
+
+import "testing"
+
+func TestParseGitHubRepo(t *testing.T) {
+	cases := map[string][2]string{
+		"golang/go":                           {"golang", "go"},
+		"https://github.com/duckdb/duckdb":    {"duckdb", "duckdb"},
+		"github.com/astral-sh/uv/pulls":       {"astral-sh", "uv"},
+		"https://github.com/apache/arrow.git": {"apache", "arrow"},
+	}
+	for in, want := range cases {
+		o, r, ok := ParseGitHubRepo(in)
+		if !ok || o != want[0] || r != want[1] {
+			t.Errorf("%s: got %s/%s ok=%v", in, o, r, ok)
+		}
+	}
+}
+
+func TestParseApacheList(t *testing.T) {
+	for _, in := range []string{"dev@kafka.apache.org", "https://lists.apache.org/list.html?dev@kafka.apache.org"} {
+		c, ok := ParseApacheList(in)
+		if !ok || c.List != "dev" || c.Domain != "kafka.apache.org" {
+			t.Errorf("%s: got %+v ok=%v", in, c, ok)
+		}
+	}
+}
+
+func TestParseArxivInput(t *testing.T) {
+	c, ok := ParseArxivInput("arxiv:cs.LG+cs.CL")
+	if !ok || len(c.Categories) != 2 || c.Categories[1] != "cs.CL" {
+		t.Fatalf("got %+v ok=%v", c, ok)
+	}
+	if q := (ArxivConfig{Categories: []string{"cs.LG"}, Keywords: "diffusion model"}).searchQuery(); q != "cat:cs.LG AND (all:diffusion AND all:model)" {
+		t.Errorf("query = %q", q)
+	}
+}
+
+func TestBotThreads(t *testing.T) {
+	if !isBotThread("[jira] [Created] (KAFKA-1) x", "") || !isBotThread("Re: thing", "Someone (Jira) via dev") {
+		t.Error("expected bot")
+	}
+	if isBotThread("[DISCUSS] KIP-1398: Extending telemetry", "Jane <j@x.org>") {
+		t.Error("human discussion flagged as bot")
+	}
+}
+
+func TestNormSubject(t *testing.T) {
+	if normSubject("Re: RE: Fwd: [VOTE] Release 1.0") != "[vote] release 1.0" {
+		t.Error(normSubject("Re: RE: Fwd: [VOTE] Release 1.0"))
+	}
+}

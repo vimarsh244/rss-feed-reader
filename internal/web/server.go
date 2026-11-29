@@ -300,8 +300,11 @@ func apiErr(w http.ResponseWriter, err error) {
 }
 
 func clientIP(r *http.Request) string {
+	// Use the entry appended by the nearest proxy (Traefik/Caddy in Coolify);
+	// earlier entries are client-controlled and could be spoofed.
 	if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
-		return strings.TrimSpace(strings.Split(xf, ",")[0])
+		parts := strings.Split(xf, ",")
+		return strings.TrimSpace(parts[len(parts)-1])
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

@@ -155,7 +155,7 @@ internal/web         HTTP server, JSON API, templates and static assets
 scripts/             screenshots.mjs: README screenshots via Chrome DevTools (Node 22, no deps)
 ```
 
-Screenshots are regenerated against a running instance with `BASE=http://localhost:8080 USER_NAME=demo PASS=… node scripts/screenshots.mjs`.
+Run the tests with `go test ./...`. Screenshots are regenerated against a running instance with `BASE=http://localhost:8080 USER_NAME=demo PASS=… node scripts/screenshots.mjs`.
 
 The original feature request is kept verbatim in [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 
