@@ -810,6 +810,7 @@
       items.push({ label: "Reload full article", icon: "refresh", run: () => fetchFull("direct") });
       items.push({ label: "Load via archive.ph", icon: "archive", run: () => fetchFull("archive.ph") });
       items.push({ label: "Load via Wayback Machine", icon: "archive", run: () => fetchFull("wayback") });
+      items.push({ label: "Open on archive.ph", icon: "external", run: () => window.open("https://archive.ph/newest/" + it.url, "_blank", "noopener") });
       items.push("-");
     }
     if (f && f.kind !== "saved") {
@@ -1184,6 +1185,8 @@
           { label: "Fetch directly again", icon: "refresh", run: () => fetchFull("direct") },
           { label: "Via archive.ph", icon: "archive", run: () => fetchFull("archive.ph") },
           { label: "Via Wayback Machine", icon: "archive", run: () => fetchFull("wayback") },
+          "-",
+          { label: "Open on archive.ph", icon: "external", run: () => window.open("https://archive.ph/newest/" + S.current.url, "_blank", "noopener") },
         ]),
       };
       if (handlers[act]) { e.preventDefault(); handlers[act](); }

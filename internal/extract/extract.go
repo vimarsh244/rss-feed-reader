@@ -184,6 +184,9 @@ func (e *Extractor) archivePh(ctx context.Context, pageURL string) (*Result, err
 	}
 	final := resp.Request.URL.String()
 	if !archiveSnapshotRe.MatchString(final) {
+		if bytes.Contains(bytes.ToLower(body), []byte("captcha")) {
+			return nil, errors.New("archive.ph asked this server for a CAPTCHA (it often blocks datacenter IPs)")
+		}
 		return nil, errors.New("no snapshot available")
 	}
 	// archive.ph wraps the page; readability does a decent job on the snapshot.
