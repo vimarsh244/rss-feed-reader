@@ -1,0 +1,6 @@
+/data/
+/feedreader
+*.db
+*.db-*
+.env
+node_modules/
