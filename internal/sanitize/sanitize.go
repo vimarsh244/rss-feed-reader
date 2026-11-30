@@ -23,7 +23,9 @@ var policy = func() *bluemonday.Policy {
 	p.AllowAttrs("datetime").OnElements("time")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(language-[\w-]+|hljs[\w -]*|highlight[\w -]*)$`)).OnElements("code", "pre", "div", "span")
 	// Layout hooks set by the arXiv extractor (equations, figure rows, footnotes, references).
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(eq|eq-body|eqno|fig-row|fig-cell|fig-full|fn|refs)$`)).OnElements("div", "span", "ul", "ol")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(eq|eq-body|eqno|fig-row|fig-cell|fig-full|fn|refs|plain)$`)).OnElements("div", "span", "ul", "ol")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^tab$`)).OnElements("table")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(bt|bb|c|r)( (bt|bb|c|r))*$`)).OnElements("td", "th")
 	// MathML, so formulas survive (the reader renders them with KaTeX from
 	// alttext, falling back to the browser's own MathML rendering).
 	p.AllowElements(mathElements...)

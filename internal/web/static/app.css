@@ -679,3 +679,14 @@ details.menu summary::-webkit-details-marker { display: none; }
 .content table .katex { font-size: 1em; }
 .content .flash { animation: flash 1.8s ease-out; border-radius: 4px; }
 @keyframes flash { from { background: color-mix(in srgb, var(--accent) 28%, transparent); } to { background: transparent; } }
+.content li > p { margin: 0 0 .45em; }
+.content li > p:last-child { margin-bottom: 0; }
+.content ol.plain { list-style: none; padding-left: 1.1em; }
+.content table.tab { width: max-content; max-width: 100%; margin: 0 auto 1.15em; }
+.content table.tab th, .content table.tab td { border: 0; padding: 5px 10px; vertical-align: top; }
+.content table.tab .bt { border-top: 1px solid var(--border-strong, var(--muted)); }
+.content table.tab .bb { border-bottom: 1px solid var(--border-strong, var(--muted)); }
+.content table.tab .c { text-align: center; }
+.content table.tab .r { text-align: right; }
+.content table.tab thead th, .content table.tab thead td { font-weight: 600; }
+.content figure table.tab { margin-top: .4em; }

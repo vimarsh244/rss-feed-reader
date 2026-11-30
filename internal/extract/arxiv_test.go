@@ -20,6 +20,11 @@ const latexmlPage = `<html><body><nav>menu</nav><article class="ltx_document">
 <figure class="ltx_figure"><div class="ltx_flex_figure"><div class="ltx_flex_cell ltx_flex_size_2"><img src="2401.00001v1/a.png" width="110" height="100"></div><div class="ltx_flex_break"></div></div>
 <figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_figure">Figure 1: </span>Pictures.</figcaption></figure>
 </section>
+<ul class="ltx_itemize"><li class="ltx_item" style="list-style-type:none;"><span class="ltx_tag ltx_tag_item">•</span>
+<div class="ltx_para"><p class="ltx_p">First point.</p></div></li></ul>
+<ol class="ltx_enumerate"><li class="ltx_item"><span class="ltx_tag ltx_tag_item">(a)</span><div class="ltx_para"><p class="ltx_p">Alpha.</p></div></li></ol>
+<section class="ltx_paragraph"><h5 class="ltx_title ltx_title_paragraph">Tasks.</h5><div class="ltx_para"><p class="ltx_p">For each sample.</p></div></section>
+<table class="ltx_tabular ltx_centering"><tr><th class="ltx_td ltx_align_left ltx_border_tt">Name</th><td class="ltx_td ltx_align_center ltx_border_tt ltx_border_r">Value</td></tr></table>
 <section class="ltx_bibliography"><ul class="ltx_biblist"><li id="bib.bib1" class="ltx_bibitem"><span class="ltx_tag">[1]</span> A. Author, A book.</li></ul></section>
 </article></body></html>`
 
@@ -44,12 +49,16 @@ func TestArxivPaper(t *testing.T) {
 		`<div class="fig-row"><div class="fig-cell"><img src="https://arxiv.org/html/2401.00001v1/a.png"`,
 		`<b>Figure 1: </b>`,
 		`<ul class="refs">`,
+		`<p>First point.</p></li></ul>`,
+		`<ol class="plain"><li><p><b>(a)</b> Alpha.</p></li></ol>`,
+		`<p><b>Tasks.</b> For each sample.</p>`,
+		`<table class="tab"><tbody><tr><th class="bt">Name</th><td class="bt c">Value</td></tr></tbody></table>`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("missing %s\n---\n%s", want, h)
 		}
 	}
-	for _, bad := range []string{"annotation", "A Paper", "Someone", "menu", "width=", "target="} {
+	for _, bad := range []string{"annotation", "A Paper", "Someone", "menu", "width=", "target=", "•", "<h5"} {
 		if strings.Contains(h, bad) {
 			t.Errorf("should not contain %q", bad)
 		}

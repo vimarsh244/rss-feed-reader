@@ -65,6 +65,71 @@ func arxivPaper(body []byte, base *url.URL) (*Result, error) {
 		t.ReplaceWithHtml(b.String())
 	}
 
+	// Lists: each item carries its bullet or number as text (LaTeXML hides
+	// the browser's marker with an inline style the sanitizer drops), and its
+	// body is a block paragraph, so the text would start on a new line.
+	art.Find("ul.ltx_itemize > li > .ltx_tag_item").Remove()
+	art.Find("ol.ltx_enumerate").Each(func(_ int, ol *goquery.Selection) {
+		ol.SetAttr("class", "plain") // keep the author's labels: (a), i., 1.
+		ol.Children().Each(func(_ int, li *goquery.Selection) {
+			tag := li.ChildrenFiltered(".ltx_tag_item")
+			if tag.Length() == 0 {
+				return
+			}
+			h, _ := tag.Html()
+			tag.Remove()
+			runIn(li, `<b>`+strings.TrimSpace(h)+`</b> `)
+		})
+	})
+	art.Find("li > div.ltx_para").Each(func(_ int, d *goquery.Selection) { d.ReplaceWithSelection(d.Contents()) })
+
+	// \paragraph{} and theorem titles are run-in headings in LaTeX.
+	art.Find(".ltx_title_paragraph, .ltx_title_theorem").Each(func(_ int, h *goquery.Selection) {
+		p := h.Parent().Find("p.ltx_p").First()
+		if p.Length() == 0 {
+			return
+		}
+		inner, _ := h.Html()
+		h.Remove()
+		p.PrependHtml(`<b>` + strings.TrimSpace(inner) + `</b> `)
+	})
+
+	// Tables: keep LaTeX's horizontal rules (booktabs) and alignment instead
+	// of a full grid.
+	art.Find("table.ltx_tabular").Each(func(_ int, t *goquery.Selection) {
+		t.SetAttr("class", "tab")
+		t.Find("td, th").Each(func(_ int, c *goquery.Selection) {
+			var out []string
+			cls, _ := c.Attr("class")
+			has := func(names ...string) bool {
+				for _, f := range strings.Fields(cls) {
+					for _, n := range names {
+						if f == n {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			if has("ltx_border_t", "ltx_border_tt") {
+				out = append(out, "bt")
+			}
+			if has("ltx_border_b", "ltx_border_bb") {
+				out = append(out, "bb")
+			}
+			if has("ltx_align_center") {
+				out = append(out, "c")
+			} else if has("ltx_align_right") {
+				out = append(out, "r")
+			}
+			if len(out) > 0 {
+				c.SetAttr("class", strings.Join(out, " "))
+			} else {
+				c.RemoveAttr("class")
+			}
+		})
+	})
+
 	// Footnotes: LaTeXML repeats the mark inside the note; keep one mark and
 	// show the note inline.
 	art.Find(".ltx_note_content .ltx_note_mark, .ltx_note_content .ltx_tag_note").Remove()
@@ -119,6 +184,15 @@ func arxivPaper(body []byte, base *url.URL) (*Result, error) {
 
 // setClass replaces the classes of every element in s that still has
 // LaTeXML ones (so an earlier, more specific call wins).
+// runIn puts html at the start of the item's first paragraph.
+func runIn(s *goquery.Selection, html string) {
+	if p := s.Find("p").First(); p.Length() > 0 {
+		p.PrependHtml(html)
+	} else {
+		s.PrependHtml(html)
+	}
+}
+
 func setClass(s *goquery.Selection, class string) {
 	s.Each(func(_ int, e *goquery.Selection) {
 		if c, _ := e.Attr("class"); strings.Contains(c, "ltx_") {
