@@ -1,9 +1,15 @@
+# Works as-is on Coolify (Docker Compose build pack): the port is only
+# exposed to Coolify's proxy, never bound on the host, so it can't clash with
+# other apps. Set the domain on the "feedreader" service in Coolify.
+#
+# Locally, `docker compose up` also loads docker-compose.override.yml, which
+# publishes the app on http://localhost:8080.
 services:
   feedreader:
     build: .
     restart: unless-stopped
-    ports:
-      - "8080:8080"
+    expose:
+      - "8080"
     volumes:
       - feedreader-data:/data
     env_file:

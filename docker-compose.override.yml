@@ -1,0 +1,6 @@
+# Local development only: publish the app on the host.
+# Coolify runs `docker compose -f docker-compose.yml`, so it ignores this file.
+services:
+  feedreader:
+    ports:
+      - "${HOST_PORT:-8080}:8080"

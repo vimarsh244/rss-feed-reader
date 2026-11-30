@@ -89,13 +89,15 @@ Or with compose:
 
 ```bash
 cp .env.example .env   # edit it
-docker compose up -d --build
+docker compose up -d --build   # http://localhost:8080 (HOST_PORT=9000 to change)
 ```
 
 ### Deploying on Coolify
 
-1. **New resource → Public/Private repository** and point it at this repo. Pick the **Dockerfile** build pack.
-2. Port: `8080`. Add a **persistent volume** mounted at `/data` (this holds the SQLite database).
+1. **New resource → Public/Private repository** and point it at this repo. Either build pack works:
+   - **Docker Compose** (uses `docker-compose.yml`, and the `/data` volume is already defined). Set your domain on the `feedreader` service, e.g. `https://feeds.example.com:8080`, which tells Coolify's proxy to forward to port 8080.
+   - **Dockerfile**: set *Ports Exposes* to `8080` and add a persistent volume mounted at `/data` (this holds the SQLite database).
+2. Leave *Ports Mappings* empty. Coolify's proxy routes the domain to the container, and publishing host port 8080 fails if something else on the server already uses it.
 3. Set the environment variables below (at least `BASE_URL`, plus SMTP if you want digests).
 4. Deploy. The container has a built-in `HEALTHCHECK`, and feed refresh and digests run inside the app, so no cron job is needed.
 
