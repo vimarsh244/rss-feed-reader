@@ -624,11 +624,7 @@ func (s *Server) apiPrefs(w http.ResponseWriter, r *http.Request, u *store.User)
 		apiErr(w, err)
 		return
 	}
-	if p.FontSize < 12 || p.FontSize > 30 {
-		p.FontSize = 18
-	}
-	p.SwipeLeft = swipeAction(p.SwipeLeft, "later")
-	p.SwipeRight = swipeAction(p.SwipeRight, "archive")
+	p = cleanPrefs(p)
 	if err := s.Store.UpdatePrefs(r.Context(), u.ID, p); err != nil {
 		apiErr(w, err)
 		return

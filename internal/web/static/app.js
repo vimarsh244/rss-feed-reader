@@ -6,6 +6,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v, def = 0) => (Number.isFinite(v) ? v : def);
   const icon = (name, cls = "") => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
   const html = (s) => { const t = document.createElement("template"); t.innerHTML = s.trim(); return t.content.firstElementChild; };
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -803,8 +804,8 @@
       case "release": s += `<span class="chip release">${icon("tag")}${esc(meta.tag || "Release")}${meta.prerelease ? " · pre" : ""}</span>`; break;
       case "issue": s += `<span class="chip">Issue</span>`; break;
       case "commit": s += `<span class="chip">Commit</span>`; break;
-      case "hn": s += `<span class="chip accent">▲ ${meta.points ?? 0}</span><span class="chip">${icon("message")}${meta.comments ?? 0}</span>${meta.domain ? `<span class="chip">${esc(meta.domain)}</span>` : ""}`; break;
-      case "mail": s += `<span class="chip">${icon("message")}${meta.replies ?? 0} replies</span>`; break;
+      case "hn": s += `<span class="chip accent">▲ ${num(meta.points)}</span><span class="chip">${icon("message")}${num(meta.comments)}</span>${meta.domain ? `<span class="chip">${esc(meta.domain)}</span>` : ""}`; break;
+      case "mail": s += `<span class="chip">${icon("message")}${num(meta.replies)} replies</span>`; break;
       case "paper": (meta.tags || []).slice(0, 4).forEach((t) => { s += `<span class="chip ${t === (meta.tags || [])[0] ? "accent" : ""}">${esc(t)}</span>`; }); break;
     }
     if (meta.labels) meta.labels.slice(0, 4).forEach((l) => { s += `<span class="chip label" style="--c:#${esc(l.color || "888")}">${esc(l.name)}</span>`; });
@@ -1171,7 +1172,7 @@
         </header>
         <div class="content f-${esc(S.prefs.font_family || "serif")}" style="--fs:${fs}px">${body || `<p class="muted">No content in the feed. ${canFull ? "Loading the full article…" : ""}</p>`}</div>
         ${hasDiscussion ? `<section class="discussion" id="discussion"><h3>${icon("message")}Discussion</h3>
-            <button class="btn" data-action="comments">${icon("message")}Load ${meta.type === "hn" ? `${meta.comments ?? ""} comments` : `${meta.replies ?? ""} replies`}</button>
+            <button class="btn" data-action="comments">${icon("message")}Load ${meta.type === "hn" ? `${num(meta.comments, "")} comments` : `${num(meta.replies, "")} replies`}</button>
             ${it.comments_url ? `<a class="btn ghost" href="${esc(it.comments_url)}" target="_blank" rel="noopener">${icon("external")}Open thread</a>` : ""}</section>` : ""}
       </article></div>`;
     renderReaderBar();

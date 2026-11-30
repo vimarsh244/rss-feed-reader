@@ -76,6 +76,8 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 - **Save any link to Read later** with the button, a bookmarklet, or the phone share sheet (the app installs as a PWA with a share target).
 - Per-feed settings: rename, folder, full content, include in digest, pause, and an *exclude* regex filter.
 - Full-text search (SQLite FTS5), OPML import/export (nested folders are kept, and GitHub/HN/Apache/arXiv subscriptions round-trip).
+- Full account backups (Settings → Backup & restore): one `.json.gz` with your subscriptions, folders, every stored article and whether it's read, starred, in Read later or archived, highlights and comments, share links and settings. Restoring merges into any account on any server (restoring twice is harmless), and everything in the file is sanitized again on the way in.
+- Rename your account in Settings → Account; the app icon, tab icon and installed-app colour follow your accent colour.
 
 **Interface**
 - Three-pane desktop layout (Inoreader/Feedbin style) that collapses to single panes with swipe-back on phones.

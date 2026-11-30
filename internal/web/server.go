@@ -130,6 +130,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings", s.page(s.settingsSubmit))
 	mux.HandleFunc("GET /settings/digest/preview", s.page(s.digestPreview))
 	mux.HandleFunc("GET /export.opml", s.page(s.exportOPML))
+	mux.HandleFunc("GET /export/backup", s.page(s.exportBackup))
+	importBackup := s.page(s.importBackup)
+	mux.HandleFunc("POST /import/backup", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBackupUpload)
+		importBackup(w, r)
+	})
 	mux.HandleFunc("GET /save", s.page(s.savePage))
 	mux.HandleFunc("GET /admin", s.page(s.admin(s.adminPage)))
 	mux.HandleFunc("POST /admin", s.page(s.admin(s.adminSubmit)))

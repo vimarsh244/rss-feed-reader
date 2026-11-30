@@ -15,6 +15,7 @@
     <a href="#reading"><svg><use href="#i-type"/></svg>Reading &amp; appearance</a>
     <a href="#later"><svg><use href="#i-bookmark"/></svg>Read later</a>
     <a href="#import"><svg><use href="#i-upload"/></svg>Import &amp; export</a>
+    <a href="#backup"><svg><use href="#i-archive"/></svg>Backup &amp; restore</a>
     <a href="#account"><svg><use href="#i-shield"/></svg>Account</a>
   </nav>
   <main class="page-main">
@@ -113,6 +114,21 @@
         <input type="file" name="opml" accept=".opml,.xml,text/xml,application/xml" required>
         <button class="btn primary">Import OPML</button>
         <a class="btn" href="/export.opml">Export OPML</a>
+      </form>
+    </section>
+
+    <section class="card" id="backup">
+      <h2><svg><use href="#i-archive"/></svg>Backup &amp; restore</h2>
+      <p class="muted">A backup holds everything in your account: subscriptions and folders, every stored article with whether it's read, starred, in Read later or archived, your highlights and comments (and the ones people left on your share links), the share links themselves, and your settings. Restore it here or into any account on another server running this app.</p>
+      <div class="inline-form">
+        <a class="btn primary" href="/export/backup"><svg><use href="#i-download"/></svg>Download backup</a>
+      </div>
+      <form method="post" action="/import/backup" enctype="multipart/form-data" class="form-grid backup-restore">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label class="span2">Restore from a backup<input type="file" name="backup" accept=".gz,.json,application/gzip,application/json" required></label>
+        <label class="check span2"><input type="checkbox" name="settings" checked> Also restore preferences and digest settings</label>
+        <p class="muted span2">Restoring adds to this account; it never deletes anything. Subscriptions and articles you already have are kept and pick up their state from the backup, so restoring the same file twice is harmless. Share links keep their address unless it's already used on this server.</p>
+        <div class="span2"><button class="btn">Restore</button></div>
       </form>
     </section>
 
