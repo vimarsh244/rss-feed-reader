@@ -69,3 +69,16 @@ func TestLooseDate(t *testing.T) {
 		t.Error("expected zero time")
 	}
 }
+
+func TestMergeDuplicates(t *testing.T) {
+	reply := func() *Comment { return &Comment{Author: "B", HTML: "<p>re</p>"} }
+	cs := []*Comment{
+		{Author: "A", HTML: "<p>hi</p>", Children: []*Comment{reply()}},
+		{Author: "A", HTML: "<p>hi</p>", Children: []*Comment{reply(), {Author: "C", HTML: "<p>x</p>"}}},
+		{Author: "D", HTML: "<p>hi</p>"},
+	}
+	got := mergeDuplicates(cs)
+	if len(got) != 2 || len(got[0].Children) != 2 || got[0].Children[0].Author != "B" || got[0].Children[1].Author != "C" {
+		t.Fatalf("unexpected merge result: %+v", got)
+	}
+}

@@ -278,9 +278,13 @@
     // Abstracts have no MathML to fall back on, so also guess common shorthands.
     const LOOSE = { ...SAFE, "\\R": "\\mathbb{R}", "\\N": "\\mathbb{N}", "\\Z": "\\mathbb{Z}", "\\E": "\\mathbb{E}",
       "\\argmax": "\\operatorname*{arg\\,max}", "\\argmin": "\\operatorname*{arg\\,min}" };
+    // \href and \url become ordinary links, only to web/mail addresses (so
+    // never javascript: or data:). Everything else KaTeX gates stays off.
+    const linkOK = (c) => (c.command === "\\href" || c.command === "\\url") && ["http", "https", "mailto"].includes(c.protocol);
     function render(k, tex, display, macros) {
       const el = document.createElement("span");
-      k.render(tex, el, { displayMode: display, throwOnError: true, strict: "ignore", output: "html", macros: { ...macros } });
+      k.render(tex, el, { displayMode: display, throwOnError: true, strict: "ignore", output: "html", macros: { ...macros }, trust: linkOK });
+      for (const a of el.querySelectorAll("a")) { a.target = "_blank"; a.rel = "nofollow noopener noreferrer"; }
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", tex);
       return el;

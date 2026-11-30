@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vimarsh244/rss-feed-reader/internal/sanitize"
@@ -203,6 +204,8 @@ func ApacheThread(ctx context.Context, env *Env, host, tid string) ([]*Comment, 
 		host = "lists.apache.org"
 	}
 	type node struct {
+		ID       string  `json:"id"`
+		Mid      string  `json:"mid"`
 		From     string  `json:"from"`
 		Body     string  `json:"body"`
 		Epoch    int64   `json:"epoch"`
@@ -217,11 +220,52 @@ func ApacheThread(ctx context.Context, env *Env, host, tid string) ([]*Comment, 
 	if out.Thread == nil {
 		return []*Comment{}, nil
 	}
+	// The thread API gives only the tree (sender, date) for replies; each
+	// reply's text comes from the email API. Fetch those a few at a time.
+	var missing []*node
+	var walk func(ns []*node)
+	walk = func(ns []*node) {
+		for _, n := range ns {
+			if n.Body == "" && (n.Mid != "" || n.ID != "") && len(missing) < 150 {
+				missing = append(missing, n)
+			}
+			walk(n.Children)
+		}
+	}
+	walk(out.Thread.Children)
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for _, n := range missing {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(n *node) {
+			defer func() { <-sem; wg.Done() }()
+			id := n.Mid
+			if id == "" {
+				id = n.ID
+			}
+			var em struct {
+				From string `json:"from"`
+				Body string `json:"body"`
+			}
+			if _, err := env.getJSON(ctx, "https://"+host+"/api/email.lua?id="+url.QueryEscape(id), nil, &em); err == nil {
+				n.Body = em.Body
+				if n.From == "" {
+					n.From = em.From
+				}
+			}
+		}(n)
+	}
+	wg.Wait()
 	var conv func(ns []*node, depth int) []*Comment
 	conv = func(ns []*node, depth int) []*Comment {
 		res := []*Comment{}
 		for _, n := range ns {
-			c := &Comment{Author: cleanFrom(n.From), HTML: sanitize.PlainToHTML(stripQuoted(n.Body)), Time: n.Epoch}
+			text := stripQuoted(n.Body)
+			if text == "" {
+				text = "(message couldn't be loaded)"
+			}
+			c := &Comment{Author: cleanFrom(n.From), HTML: sanitize.PlainToHTML(text), Time: n.Epoch}
 			if depth < 12 {
 				c.Children = conv(n.Children, depth+1)
 			}
@@ -229,7 +273,28 @@ func ApacheThread(ctx context.Context, env *Env, host, tid string) ([]*Comment, 
 		}
 		return res
 	}
-	return conv(out.Thread.Children, 0), nil
+	return mergeDuplicates(conv(out.Thread.Children, 0)), nil
+}
+
+// mergeDuplicates folds together sibling messages with the same sender and
+// text (the archive lists some messages twice, each copy with its own
+// replies), then does the same for the merged replies.
+func mergeDuplicates(cs []*Comment) []*Comment {
+	out := []*Comment{}
+	seen := map[string]*Comment{}
+	for _, c := range cs {
+		key := c.Author + "\x00" + c.HTML
+		if prev := seen[key]; prev != nil {
+			prev.Children = append(prev.Children, c.Children...)
+			continue
+		}
+		seen[key] = c
+		out = append(out, c)
+	}
+	for _, c := range out {
+		c.Children = mergeDuplicates(c.Children)
+	}
+	return out
 }
 
 // stripQuoted drops quoted reply history entirely (for thread replies).
