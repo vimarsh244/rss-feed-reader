@@ -42,12 +42,13 @@ type Server struct {
 	Log      *slog.Logger
 	Version  string
 
-	tpl     map[string]*template.Template
-	limiter *rateLimiter
+	tpl          map[string]*template.Template
+	limiter      *rateLimiter
+	guestLimiter *rateLimiter // comments through share links, per address
 }
 
 func New(st *store.Store, set *settings.Settings, f *fetcher.Service, d *digest.Service, env *sources.Env, log *slog.Logger, version string) (*Server, error) {
-	s := &Server{Store: st, Settings: set, Fetcher: f, Digest: d, SrcEnv: env, Log: log, Version: version, limiter: newRateLimiter(10, 10*time.Minute)}
+	s := &Server{Store: st, Settings: set, Fetcher: f, Digest: d, SrcEnv: env, Log: log, Version: version, limiter: newRateLimiter(10, 10*time.Minute), guestLimiter: newRateLimiter(40, 10*time.Minute)}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -69,7 +70,7 @@ func (s *Server) loadTemplates() error {
 		"list": func(v ...string) []string { return v },
 	}
 	s.tpl = map[string]*template.Template{}
-	for _, page := range []string{"login.html", "signup.html", "app.html", "settings.html", "admin.html"} {
+	for _, page := range []string{"login.html", "signup.html", "app.html", "settings.html", "admin.html", "share.html"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/icons.html", "templates/"+page)
 		if err != nil {
 			return err
@@ -153,6 +154,19 @@ func (s *Server) Handler() http.Handler {
 	api("PUT /api/prefs", s.apiPrefs)
 	api("POST /api/opml", s.apiImportOPML)
 	api("POST /api/order", s.apiOrder)
+	api("GET /api/items/{id}/notes", s.apiNotes)
+	api("POST /api/items/{id}/notes", s.apiAddNote)
+	api("PATCH /api/notes/{nid}", s.apiEditNote)
+	api("DELETE /api/notes/{nid}", s.apiDeleteNote)
+	api("PUT /api/items/{id}/share", s.apiShare)
+	api("DELETE /api/items/{id}/share", s.apiUnshare)
+
+	// Shared articles: anyone with the link can read and comment.
+	mux.HandleFunc("GET /s/{token}", s.sharePage)
+	mux.HandleFunc("GET /api/s/{token}/notes", s.publicAPI(s.publicNotes))
+	mux.HandleFunc("POST /api/s/{token}/notes", s.publicAPI(s.publicAddNote))
+	mux.HandleFunc("PATCH /api/s/{token}/notes/{nid}", s.publicAPI(s.publicEditNote))
+	mux.HandleFunc("DELETE /api/s/{token}/notes/{nid}", s.publicAPI(s.publicDeleteNote))
 
 	return s.securityHeaders(s.logRequests(mux))
 }

@@ -1,6 +1,6 @@
 # Feeds — a self-hosted reader for everything you follow
 
-A fast, good-looking RSS reader you can self-host as a single Docker container. It pulls blogs, newsletters, **GitHub merged PRs and releases**, **Hacker News**, **Apache mailing lists** and **arXiv papers** into one calm, keyboard-friendly reader. It downloads full articles so you read them **in the app instead of being redirected**. If the server can't reach a page, it falls back to archive.ph and then the Wayback Machine. It can also email you a daily or weekly digest.
+A fast, good-looking RSS reader you can self-host as a single Docker container. It pulls blogs, newsletters, **GitHub merged PRs and releases**, **Hacker News**, **Apache mailing lists** and **arXiv papers** into one calm, keyboard-friendly reader. It downloads full articles so you read them **in the app instead of being redirected**. If the server can't reach a page, it falls back to archive.ph and then the Wayback Machine. You can **highlight and comment on anything you read**, Google Docs style, and **share an article with your notes** through a private link that others can comment on too. It can also email you a daily or weekly digest.
 
 Written in Go with SQLite and a no-build vanilla JS front end, so the image is a ~26 MB, single-binary container that runs its own scheduler (no external cron).
 
@@ -20,6 +20,10 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 <td><img src="docs/screenshots/magazine-dark.png" alt="Magazine layout"><br><sub>Magazine layout</sub></td>
 </tr>
 <tr>
+<td><img src="docs/screenshots/notes.png" alt="Highlights with comments beside the article"><br><sub>Highlights and comments beside the text (wide reading mode)</sub></td>
+<td><img src="docs/screenshots/share-dark.png" alt="A shared article as someone with the link sees it"><br><sub>Shared by link: anyone with it reads the article with your notes and can reply</sub></td>
+</tr>
+<tr>
 <td><img src="docs/screenshots/add-modal.png" alt="Add subscription dialog"><br><sub>Add a website, GitHub repo, HN list, mailing list, arXiv or OPML</sub></td>
 <td><img src="docs/screenshots/settings.png" alt="Settings"><br><sub>Settings: email digest, reading &amp; appearance, import/export</sub></td>
 </tr>
@@ -33,7 +37,9 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 </p>
 
 <details>
-<summary>More screenshots: sign-in, admin, dark-mode email</summary>
+<summary>More screenshots: shared article on a phone, sign-in, admin, dark-mode email</summary>
+
+<img src="docs/screenshots/share-mobile.png" width="300" alt="Shared article on a phone, comments in a bottom sheet">
 
 ![Sign in](docs/screenshots/login.png)
 ![Admin panel](docs/screenshots/admin.png)
@@ -54,9 +60,16 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 - Fallback chain when the server can't fetch a page: **direct → archive.ph → Wayback Machine**, plus an *Open on archive.ph* link. archive.ph often shows datacenter IPs a CAPTCHA, which the app reports instead of failing silently.
 - A switcher between the *Feed* and *Full article* content, with a note on where the content came from.
 
+**Highlights, comments and sharing**
+- **Select any passage** to highlight it (five colours) or comment on it. Comments sit beside the text, lined up with their highlight like in Google Docs, or in a side panel / bottom sheet when the window is narrow (`z` toggles a wide reading mode that hides the sidebar and list). Threads have replies, edits and deletes. Comments support `**bold**`, `` `code` ``, links and `$math$`.
+- **Notes on the whole article** sit at the end, and the **Notes** view lists every article you've highlighted, commented on or shared. Annotated articles are never removed by retention.
+- Highlights are anchored to the quoted text plus its surrounding words, not page structure, so they **find their place again** after the article is re-fetched, switched between feed/full text, or slightly edited. Notes whose text is gone are kept and shown with their quote.
+- **Share with your notes** (`Shift+S`): makes an unguessable private link (`/s/…`) to a clean page with the article, your highlights and notes. People with the link can **add their own comments and replies** under a name of their choosing, and edit or delete their own. No account needed. You can turn comments off, delete anyone's comment, replace the link (the old one stops working) or stop sharing at any time.
+- The shared page is marked `noindex`, sends no referrer, and is rate limited for guest comments. Comment text is stored as plain text and formatted on display without ever being parsed as HTML.
+
 **Organising**
 - **Nested folders** (any depth), drag-and-drop for feeds and folders, and "Move to…" menus on mobile.
-- Smart views: All, Today, Starred, **Read later** and **Archive**.
+- Smart views: All, Today, Starred, **Read later**, **Notes** and **Archive**.
 - **Swipe gestures** on phones: by default swipe left to save for later and swipe right to archive. Either direction can be set to Read later, Archive, Mark read/unread, Star or nothing.
 - **Archive** clears an article out of your feeds but keeps it (it's marked read, still found by search, and never deleted by retention). Undo is available, and you can bulk-archive "articles I've read" in any feed or folder.
 - **Offline reading**: the installed app (PWA) keeps articles on your phone, including everything in Read later, recent starred and the newest unread (50–500, set per device under *View options → Offline reading*), with the full text and pictures. With no connection the app still opens, and marking read, starring and archiving are queued and synced when you're back online. Signing out removes the saved copy.
@@ -69,7 +82,7 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 - **Light, dark and true-black OLED** themes, plus *system*, and 7 accent colours.
 - List, cards and magazine layouts. Serif, sans or mono reading font, with adjustable size and line width.
 - Mark read on open or on scroll, unread-only filter, oldest-first sorting, reading progress bar.
-- Keyboard shortcuts: `j/k`, `s` star, `b` read later, `e` archive, `m` read/unread, `v` original, `f` full article, `c` comments, `/` search, `g a/t/s/l/e` go to a view, `?` for the full list.
+- Keyboard shortcuts: `j/k`, `s` star, `b` read later, `e` archive, `m` read/unread, `v` original, `f` full article, `c` comments, `z` wide reading, `Shift+S` share, `/` search, `g a/t/s/l/n/e` go to a view, `?` for the full list.
 
 **Email digests**
 - Daily or weekly, at a time of day and in a timezone you choose. Optionally unread items only, with a cap per feed.

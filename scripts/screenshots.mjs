@@ -149,6 +149,45 @@ try {
     await sleep(3000);
     await p.shot("apache-light");
   }
+  // 6b. Highlights and comments beside an article (wide reading), then the
+  // same article as a guest sees it through its share link (at the end).
+  let shareURL = "";
+  if (want("notes") || want("share")) {
+    const id = await goodArticle();
+    const H = `{"X-Requested-With":"feedreader","Content-Type":"application/json"}`;
+    // start clean
+    await p.eval(`fetch('/api/items/${id}/notes').then(r=>r.json()).then(d=>Promise.all(d.notes.filter(n=>!n.parent_id).map(n=>fetch('/api/notes/'+n.id,{method:'DELETE',headers:${H}}))))`);
+    await p.eval(`localStorage.setItem("focus","1")`);
+    await openApp(`/?item=${id}`, "light");
+    await waitReader();
+    await p.waitFor("document.querySelector('.nt-general')");
+    // the n-th sentence-ish run of a long paragraph
+    const pick = (n, from = 0, len = 0) => `(()=>{const ps=[...document.querySelectorAll('.content p')].filter(p=>p.textContent.length>160&&!p.closest('figure'));const para=ps[${n}]||ps[ps.length-1];
+      const w=document.createTreeWalker(para,NodeFilter.SHOW_TEXT);const t=w.nextNode();const r=document.createRange();
+      const txt=t.data;const start=${from};let end=${len}?start+${len}:txt.indexOf('. ',start+40);if(end<0||end>txt.length)end=Math.min(txt.length,start+120);else if(!${len})end+=1;
+      r.setStart(t,start);r.setEnd(t,end);return FRNotes.describe(document.querySelector('.content'),r);})()`;
+    const post = (body) => p.eval(`fetch('/api/items/${id}/notes',{method:'POST',headers:${H},body:JSON.stringify(${body})}).then(r=>r.json())`);
+    const d1 = await p.eval(pick(0));
+    const c1 = await post(`Object.assign(${JSON.stringify(d1)},{color:"yellow",body:"This is the key claim of the piece. Worth checking against the original announcement before Thursday."})`);
+    await post(`Object.assign(${JSON.stringify(await p.eval(pick(1)))},{color:"green"})`);
+    await post(`{body:"Shared for Thursday's reading group. Add your thoughts inline: select any passage to comment."}`);
+    const sh = await p.eval(`fetch('/api/items/${id}/share',{method:'PUT',headers:${H},body:JSON.stringify({allow_comments:true})}).then(r=>r.json())`);
+    shareURL = BASE + "/s/" + sh.share.token;
+    const pub = `/api/s/${sh.share.token}/notes`;
+    const guest = (key, body) => p.eval(`fetch('${pub}',{method:'POST',credentials:'omit',headers:{"X-Requested-With":"feedreader","Content-Type":"application/json","X-Guest-Key":"${key}-screenshot-guest-key"},body:JSON.stringify(${body})}).then(r=>r.json())`);
+    await guest("priya", `{parent_id:${c1.id},name:"Priya",body:"Agreed. The follow-up coverage has a few more numbers on this, I'll dig them out."}`);
+    await guest("sam", `Object.assign(${JSON.stringify(await p.eval(pick(2)))},{name:"Sam",body:"Is there a source for this? Would love to read the details."})`);
+    if (want("notes")) {
+      await openApp(`/?item=${id}`, "light");
+      await waitReader();
+      await p.waitFor("document.querySelector('mark.nt-hl.talk')");
+      await p.eval(`document.querySelector('mark.nt-hl.talk').click()`);
+      await sleep(400);
+      await p.eval(`(()=>{const s=document.querySelector('.reader-scroll');const m=document.querySelector('mark.nt-hl.talk');s.scrollTop+=m.getBoundingClientRect().top-220;})()`);
+      await p.shot("notes");
+    }
+    await p.eval(`localStorage.removeItem("focus")`);
+  }
   // 7. Add subscription modal.
   if (want("add-modal")) {
     await openApp(`/?view=all`, "dark");
@@ -197,6 +236,24 @@ try {
     await p.eval(`document.querySelector('[data-action=open-sidebar]').click()`);
     await sleep(500);
     await p.shot("mobile-sidebar");
+  }
+  // 12. The shared article as someone with the link sees it (signed out).
+  if (want("share") && shareURL) {
+    await p.send("Network.enable");
+    await p.send("Network.clearBrowserCookies");
+    await p.size(1440, 900);
+    await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    await p.goto(BASE + "/static/icon.svg");
+    await p.eval(`localStorage.setItem("theme","dark")`);
+    await p.goto(shareURL);
+    await p.waitFor("document.querySelectorAll('mark.nt-hl.talk').length >= 2");
+    await p.eval(`document.querySelector('mark.nt-hl.talk').click()`);
+    await sleep(600);
+    await p.shot("share-dark");
+    await p.size(390, 844, true);
+    await p.eval(`(()=>{const m=document.querySelector('mark.nt-hl.talk');const s=document.querySelector('#shareScroll');s.scrollTop+=m.getBoundingClientRect().top-150;m.click();})()`);
+    await sleep(800);
+    await p.shot("share-mobile");
   }
   ws.close();
 } catch (e) {

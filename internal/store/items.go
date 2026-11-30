@@ -32,6 +32,8 @@ type Item struct {
 	Starred       bool   `json:"starred"`
 	Later         bool   `json:"later"`
 	Archived      bool   `json:"archived"`
+	Notes         int    `json:"notes,omitempty"`  // highlights and comments
+	Shared        bool   `json:"shared,omitempty"` // has a share link
 
 	// joined
 	FeedTitle string `json:"feed_title,omitempty"`
@@ -105,6 +107,9 @@ func (s *Store) where(ctx context.Context, q Query) (string, []any, error) {
 		conds = append(conds, "i.later = 1")
 	case "archive":
 		conds = append(conds, "i.archived = 1")
+	case "notes":
+		conds = append(conds, "(i.id IN (SELECT item_id FROM notes WHERE owner_id = ?) OR i.id IN (SELECT item_id FROM shares WHERE user_id = ?))")
+		args = append(args, q.UserID, q.UserID)
 	case "unread":
 		conds = append(conds, "i.read = 0")
 	case "today":
@@ -113,10 +118,10 @@ func (s *Store) where(ctx context.Context, q Query) (string, []any, error) {
 	}
 	// Archived items leave the feeds; they stay visible in Starred, Read later,
 	// the Archive itself and search results.
-	if q.Search == "" && q.View != "starred" && q.View != "later" && q.View != "archive" {
+	if q.Search == "" && !keepsArchived(q.View) {
 		conds = append(conds, "i.archived = 0")
 	}
-	if q.UnreadOnly && q.View != "starred" && q.View != "later" && q.View != "archive" {
+	if q.UnreadOnly && !keepsArchived(q.View) {
 		conds = append(conds, "i.read = 0")
 	}
 	if q.FeedID > 0 {
@@ -151,6 +156,11 @@ func (s *Store) where(ctx context.Context, q Query) (string, []any, error) {
 	return strings.Join(conds, " AND "), args, nil
 }
 
+// keepsArchived: views that list articles whether or not they're archived.
+func keepsArchived(view string) bool {
+	return view == "starred" || view == "later" || view == "archive" || view == "notes"
+}
+
 // ftsQuery turns free text into a safe FTS5 prefix query.
 func ftsQuery(s string) string {
 	s = strings.TrimSpace(s)
@@ -166,12 +176,13 @@ func ftsQuery(s string) string {
 }
 
 const itemListCols = `i.id, i.feed_id, i.url, i.title, i.author, i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.later, i.archived, i.extract_source,
-	COALESCE(NULLIF(f.custom_title,''), NULLIF(f.title,''), f.url), f.kind, f.site_url, f.icon_url`
+	COALESCE(NULLIF(f.custom_title,''), NULLIF(f.title,''), f.url), f.kind, f.site_url, f.icon_url,
+	(SELECT COUNT(*) FROM notes n WHERE n.item_id = i.id), EXISTS(SELECT 1 FROM shares sh WHERE sh.item_id = i.id)`
 
 func scanListItem(rows *sql.Rows) (*Item, error) {
 	var it Item
 	err := rows.Scan(&it.ID, &it.FeedID, &it.URL, &it.Title, &it.Author, &it.Summary, &it.ImageURL, &it.CommentsURL, &it.Meta,
-		&it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later, &it.Archived, &it.ExtractSource, &it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon)
+		&it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later, &it.Archived, &it.ExtractSource, &it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon, &it.Notes, &it.Shared)
 	return &it, err
 }
 
@@ -365,12 +376,14 @@ type Counts struct {
 	Later    int `json:"later"`
 	Archived int `json:"archived"`
 	Today    int `json:"today"`
+	Notes    int `json:"notes"` // articles with notes or a share link
 }
 
 func (s *Store) Counts(ctx context.Context, userID int64) Counts {
 	var c Counts
 	s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(read = 0),0), COALESCE(SUM(starred),0), COALESCE(SUM(later),0), COALESCE(SUM(archived),0), COALESCE(SUM(published_at >= ? AND read = 0 AND archived = 0),0) FROM items WHERE user_id = ?`,
 		time.Now().Add(-24*time.Hour).Unix(), userID).Scan(&c.All, &c.Unread, &c.Starred, &c.Later, &c.Archived, &c.Today)
+	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT item_id FROM notes WHERE owner_id = ? UNION SELECT item_id FROM shares WHERE user_id = ?)`, userID, userID).Scan(&c.Notes)
 	return c
 }
 
@@ -390,13 +403,15 @@ func (s *Store) ItemsNeedingExtraction(ctx context.Context, feedID int64, limit 
 	return out, rows.Err()
 }
 
-// Cleanup deletes old items, keeping starred, read-later and archived ones.
+// Cleanup deletes old items, keeping starred, read-later and archived ones,
+// and any with notes or a share link.
 func (s *Store) Cleanup(ctx context.Context, retentionDays int) (int64, error) {
 	if retentionDays <= 0 {
 		return 0, nil
 	}
 	cutoff := time.Now().AddDate(0, 0, -retentionDays).Unix()
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM items WHERE starred = 0 AND later = 0 AND archived = 0 AND published_at < ? AND fetched_at < ?`, cutoff, cutoff)
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM items WHERE starred = 0 AND later = 0 AND archived = 0 AND published_at < ? AND fetched_at < ?
+		AND id NOT IN (SELECT item_id FROM notes) AND id NOT IN (SELECT item_id FROM shares)`, cutoff, cutoff)
 	if err != nil {
 		return 0, err
 	}

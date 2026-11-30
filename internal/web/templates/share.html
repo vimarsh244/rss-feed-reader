@@ -1,0 +1,59 @@
+{{define "title"}}{{if .Missing}}Link not available{{else}}{{.Item.Title}}{{end}} · {{.SiteName}}{{end}}
+{{define "bodyclass"}}share-body{{end}}
+{{define "head"}}
+<meta name="robots" content="noindex, nofollow">
+{{if not .Missing}}
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{.Item.Title}}">
+<meta property="og:site_name" content="{{.SiteName}}">
+<meta property="og:url" content="{{.ShareURL}}">
+{{with .Excerpt}}<meta property="og:description" content="{{.}}"><meta name="description" content="{{.}}">{{end}}
+{{with .Image}}<meta property="og:image" content="{{.}}"><meta name="twitter:card" content="summary_large_image">{{end}}
+{{end}}
+{{end}}
+{{define "body"}}
+{{template "icons"}}
+{{if .Missing}}
+<div class="share-missing">
+  <svg class="big-icon"><use href="#i-link"/></svg>
+  <h1>This link isn't available</h1>
+  <p>The article is no longer shared, or its link was replaced with a new one. Ask whoever sent it to you for a fresh link.</p>
+</div>
+{{else}}
+<div class="share-app" id="share" data-token="{{.Token}}" data-allow="{{.Allow}}" data-owner="{{.IsOwner}}"
+  data-owner-name="{{.Owner}}" data-viewer="{{.ViewerName}}" data-paper="{{.Paper}}" data-text-math="{{.TextMath}}">
+  <header class="share-top">
+    <a class="brand" href="/"><span class="brand-mark"></span><span class="hide-sm">{{.SiteName}}</span></a>
+    <span class="share-by"><span class="nt-av" data-name="{{.Owner}}"></span><span>Shared by <b>{{.Owner}}</b></span></span>
+    <span class="grow"></span>
+    <button class="btn ghost share-notes" data-action="notes" title="Comments">
+      <svg><use href="#i-message"/></svg><span class="hide-sm">Comments</span><span class="nt-count"></span></button>
+    <button class="icon-btn" data-action="theme" title="Theme"><svg><use href="#i-moon"/></svg></button>
+    {{if .IsOwner}}<a class="btn" href="/?item={{.Item.ID}}">Open in reader</a>{{end}}
+  </header>
+  <div class="share-scroll" id="shareScroll">
+    <div class="progress"></div>
+    <article class="article">
+      <header class="article-head">
+        <div class="article-src">{{with .Item.FeedIcon}}<img src="{{.}}" alt="">{{end}}<span>{{.Item.FeedTitle}}</span></div>
+        <h1 class="article-title">{{if .Item.URL}}<a href="{{.Item.URL}}" target="_blank" rel="noopener noreferrer">{{.Item.Title}}</a>{{else}}{{.Item.Title}}{{end}}</h1>
+        <div class="article-meta">
+          {{with .Item.Author}}<span>{{.}}</span>{{end}}
+          <span class="{{if .Item.Author}}dot{{end}}">{{time .Item.PublishedAt}}</span>
+          {{with .Host}}<span class="dot">{{.}}</span>{{end}}
+        </div>
+        <p class="share-hint">{{if or .Allow .IsOwner}}Select any passage to comment on it.{{else}}Comments are turned off for this link.{{end}}</p>
+      </header>
+      <div class="content f-serif" style="--fs:19px">{{.HTML}}</div>
+    </article>
+    <footer class="share-foot">
+      {{if .Item.URL}}<a href="{{.Item.URL}}" target="_blank" rel="noopener noreferrer"><svg><use href="#i-external"/></svg>Read the original on {{.Host}}</a>{{end}}
+      <span>Shared from <b>{{.SiteName}}</b>, a self-hosted feed reader</span>
+    </footer>
+  </div>
+</div>
+<script src="/static/math.js?v={{.Version}}" defer></script>
+<script src="/static/notes.js?v={{.Version}}" defer></script>
+<script src="/static/share.js?v={{.Version}}" defer></script>
+{{end}}
+{{end}}

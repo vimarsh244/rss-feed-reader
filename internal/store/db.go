@@ -183,6 +183,42 @@ WHERE CASE WHEN json_valid(meta) THEN json_extract(meta, '$.type') END = 'paper'
 	// 6: again, for the cleaner list, heading and table formatting.
 	`UPDATE items SET full_content = '', extract_source = '', extract_error = ''
 WHERE CASE WHEN json_valid(meta) THEN json_extract(meta, '$.type') END = 'paper' AND full_content != '';`,
+	// 7: highlights and comments on articles, and share links. A note is
+	// anchored to the text it quotes (with a little context either side);
+	// guests who comment through a share link have no account, only a
+	// name and a hashed key their browser keeps.
+	`
+CREATE TABLE notes (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	item_id    INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+	owner_id   INTEGER NOT NULL,
+	parent_id  INTEGER REFERENCES notes(id) ON DELETE CASCADE,
+	user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	guest_name TEXT NOT NULL DEFAULT '',
+	guest_key  TEXT NOT NULL DEFAULT '',
+	quote      TEXT NOT NULL DEFAULT '',
+	prefix     TEXT NOT NULL DEFAULT '',
+	suffix     TEXT NOT NULL DEFAULT '',
+	pos        INTEGER NOT NULL DEFAULT -1,
+	color      TEXT NOT NULL DEFAULT '',
+	body       TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX notes_item ON notes(item_id, created_at);
+CREATE INDEX notes_owner ON notes(owner_id, item_id);
+CREATE INDEX notes_parent ON notes(parent_id);
+
+CREATE TABLE shares (
+	id             INTEGER PRIMARY KEY AUTOINCREMENT,
+	token          TEXT NOT NULL UNIQUE,
+	item_id        INTEGER NOT NULL UNIQUE REFERENCES items(id) ON DELETE CASCADE,
+	user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	allow_comments INTEGER NOT NULL DEFAULT 1,
+	created_at     INTEGER NOT NULL
+);
+CREATE INDEX shares_user ON shares(user_id);
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

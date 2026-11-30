@@ -76,6 +76,8 @@
 <div id="popover" class="popover" hidden></div>
 
 <script>window.__BOOT__ = { csrf: {{.CSRF}}, admin: {{.User.IsAdmin}} };</script>
+<script src="/static/math.js?v={{.Version}}" defer></script>
+<script src="/static/notes.js?v={{.Version}}" defer></script>
 <script src="/static/app.js?v={{.Version}}" defer></script>
 {{end}}
 

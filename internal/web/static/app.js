@@ -253,89 +253,8 @@
     OFF.sync();
   }
 
-  // ---- math: typeset LaTeX with the bundled KaTeX, loaded on first use ----
-  // Papers from arXiv carry MathML with the LaTeX source in alttext: KaTeX
-  // renders that, and if a paper uses a macro KaTeX doesn't know, the
-  // browser's own MathML rendering stays. Titles and abstracts from arXiv
-  // use $...$, which is typeset in place (left as typed if it doesn't parse).
-  const MATH = (() => {
-    const ver = (($('script[src*="/static/app.js"]') || {}).src || "").split("v=")[1] || "";
-    let loading = null;
-    function load() {
-      if (window.katex) return Promise.resolve(window.katex);
-      return loading || (loading = new Promise((ok, no) => {
-        const css = document.createElement("link");
-        css.rel = "stylesheet"; css.href = "/static/katex/katex.min.css?v=" + ver;
-        const js = document.createElement("script");
-        js.src = "/static/katex/katex.min.js?v=" + ver;
-        js.onload = () => ok(window.katex);
-        js.onerror = () => { loading = null; js.remove(); no(new Error("KaTeX didn't load")); };
-        document.head.append(css, js);
-      }));
-    }
-    // Only stand-ins that are safe whatever the author meant.
-    const SAFE = { "\\mathbbm": "\\mathbb", "\\textsc": "\\text", "\\nicefrac": "{}^{#1}\\!/_{#2}" };
-    // Abstracts have no MathML to fall back on, so also guess common shorthands.
-    const LOOSE = { ...SAFE, "\\R": "\\mathbb{R}", "\\N": "\\mathbb{N}", "\\Z": "\\mathbb{Z}", "\\E": "\\mathbb{E}",
-      "\\argmax": "\\operatorname*{arg\\,max}", "\\argmin": "\\operatorname*{arg\\,min}" };
-    // \href and \url become ordinary links, only to web/mail addresses (so
-    // never javascript: or data:). Everything else KaTeX gates stays off.
-    const linkOK = (c) => (c.command === "\\href" || c.command === "\\url") && ["http", "https", "mailto"].includes(c.protocol);
-    function render(k, tex, display, macros) {
-      const el = document.createElement("span");
-      k.render(tex, el, { displayMode: display, throwOnError: true, strict: "ignore", output: "html", macros: { ...macros }, trust: linkOK });
-      for (const a of el.querySelectorAll("a")) { a.target = "_blank"; a.rel = "nofollow noopener noreferrer"; }
-      el.setAttribute("role", "img");
-      el.setAttribute("aria-label", tex);
-      return el;
-    }
-    const DELIM = /\$\$([^$]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?=\S)((?:\\\$|[^$\n])+?)(?<=\S)\$(?!\d)/g;
-    const TEXT_HINT = /\$|\\\(|\\\[/;
-    function inText(root, k) {
-      const nodes = [];
-      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-        acceptNode: (n) => TEXT_HINT.test(n.data) && !n.parentElement.closest("code, pre, .katex, math, textarea") ? 1 : 3,
-      });
-      while (walk.nextNode()) nodes.push(walk.currentNode);
-      for (const n of nodes) {
-        const s = n.data; let last = 0, m, frag = null;
-        DELIM.lastIndex = 0;
-        while ((m = DELIM.exec(s))) {
-          const display = m[1] != null || m[2] != null;
-          const tex = m[1] ?? m[2] ?? m[3] ?? m[4];
-          let el;
-          try { el = render(k, tex, display, LOOSE); } catch (e) { continue; }
-          frag = frag || document.createDocumentFragment();
-          frag.append(s.slice(last, m.index), el);
-          last = DELIM.lastIndex;
-        }
-        if (frag) { frag.append(s.slice(last)); n.replaceWith(frag); }
-      }
-    }
-    // MathML from arXiv papers; long papers are done in slices so the page
-    // stays responsive.
-    function inMathML(root, k, list, i = 0) {
-      const end = Math.min(list.length, i + 120);
-      for (; i < end; i++) {
-        const m = list[i];
-        if (!m.isConnected && root.isConnected) continue;
-        try { m.replaceWith(render(k, m.getAttribute("alttext"), m.getAttribute("display") === "block", SAFE)); }
-        catch (e) { m.classList.add("mathml"); }
-      }
-      if (i < list.length && root.isConnected) requestAnimationFrame(() => inMathML(root, k, list, i));
-    }
-    // typeset(root, {text}) renders formulas under root. text: also look for
-    // $...$ in plain text (only for sources known to use it).
-    async function typeset(root, { text = false } = {}) {
-      const maths = [...root.querySelectorAll("math[alttext]")];
-      if (!maths.length && !(text && TEXT_HINT.test(root.textContent))) return;
-      let k;
-      try { k = await load(); } catch (e) { return; } // MathML / plain text stay
-      if (text) inText(root, k);
-      if (maths.length) inMathML(root, k, maths);
-    }
-    return { typeset };
-  })();
+  // Formulas: see math.js (shared with the public share page).
+  const MATH = window.FRMath;
 
   function ago(ts) {
     const d = Date.now() / 1000 - ts;
@@ -623,6 +542,7 @@
       ["today", "Today", "sun", c.today],
       ["starred", "Starred", "star", c.starred],
       ["later", "Read later", "bookmark", c.later],
+      ["notes", "Notes", "highlighter", c.notes],
       ["archive", "Archive", "archive", 0],
     ];
     let out = `<div class="nav-smart">`;
@@ -756,7 +676,7 @@
     if (S.q) return `Search: “${S.q}”`;
     if (v.type === "feed") return feedTitle(feedById(v.id)) || "Feed";
     if (v.type === "folder") return folderById(v.id)?.name || "Folder";
-    return { all: "All articles", unread: "Unread", today: "Today", starred: "Starred", later: "Read later", archive: "Archive" }[v.id] || "All articles";
+    return { all: "All articles", unread: "Unread", today: "Today", starred: "Starred", later: "Read later", notes: "Notes", archive: "Archive" }[v.id] || "All articles";
   }
   function viewSub() { return (S.offline ? "Offline · " : "") + viewSubText(); }
   function viewSubText() {
@@ -766,6 +686,7 @@
     if (v.id === "starred") return `${c.starred || 0} starred`;
     if (v.id === "later") return `${c.later || 0} saved`;
     if (v.id === "archive") return `${c.archived || 0} archived`;
+    if (v.id === "notes") return `${c.notes || 0} with highlights, comments or a share link`;
     if (v.id === "today") return `${c.today || 0} unread in the last 24 hours`;
     return `${c.unread || 0} unread`;
   }
@@ -900,7 +821,7 @@
     const el = html(`<article class="item ${it.read ? "read" : ""} ${it.id === S.selectedId ? "selected" : ""}" data-id="${it.id}">
       ${it.read ? "" : '<span class="unread-dot"></span>'}
       <div class="meta">${fav}<span class="src">${esc(it.feed_title || feedTitle(f))}</span>
-        <span class="flags">${it.starred ? `<span class="star">${icon("star")}</span>` : ""}${it.later ? icon("bookmark") : ""}</span>
+        <span class="flags">${it.notes ? `<span class="nb" title="${it.notes} highlight${it.notes > 1 ? "s and comments" : " or comment"}">${icon("highlighter")}${it.notes}</span>` : ""}${it.shared ? `<span title="Shared by link">${icon("link")}</span>` : ""}${it.starred ? `<span class="star">${icon("star")}</span>` : ""}${it.later ? icon("bookmark") : ""}</span>
         <span class="time" title="${esc(fullDate(it.published_at))}">${ago(it.published_at)}</span></div>
       <div class="title">${esc(it.title || "(untitled)")}</div>
       ${S.layout === "cards" && meta.type === "paper" && meta.authors ? `<div class="authors">${esc(meta.authors.slice(0, 6).join(", "))}${meta.authors.length > 6 ? " et al." : ""}</div>` : ""}
@@ -1155,6 +1076,7 @@
   let openSeq = 0;
   async function openItem(id, { push = false } = {}) {
     const seq = ++openSeq;
+    dropNotes();
     S.selectedId = id;
     syncURL(!push);
     if (isNarrow()) showPane("reader");
@@ -1193,6 +1115,9 @@
       <button class="icon-btn" data-action="toggle-read" title="${it.read ? "Mark unread" : "Mark read"} (m)">${icon(it.read ? "circle" : "dot")}</button>
       <button class="icon-btn ${it.archived ? "on" : ""}" data-action="archive" title="${it.archived ? "Unarchive" : "Archive"} (e)">${icon("archive")}</button>
       <span class="grow"></span>
+      <button class="icon-btn notes-btn" data-action="notes" title="Highlights &amp; comments">${icon("message")}<span class="nb"></span></button>
+      <button class="icon-btn ${it.shared ? "on" : ""}" data-action="share" title="Share with your notes">${icon("share")}</button>
+      <button class="icon-btn hide-narrow" data-action="focus" title="Wide reading (z)">${icon($("#app").classList.contains("focus") ? "minimize" : "maximize")}</button>
       ${it.url ? `<a class="icon-btn" href="${esc(it.url)}" target="_blank" rel="noopener" title="Open original (v)">${icon("external")}</a>` : ""}
       <button class="icon-btn" data-action="item-menu" title="More">${icon("more")}</button>`;
   }
@@ -1252,8 +1177,12 @@
     renderReaderBar();
     // $...$ only where arXiv uses it: titles and abstracts, not LaTeXML full text.
     const paper = meta.type === "paper";
-    MATH.typeset($(".article-head", rd), { text: paper });
-    MATH.typeset($(".content", rd), { text: paper && body !== it.full_content });
+    dropNotes();
+    const content = $(".content", rd);
+    Promise.all([
+      MATH.typeset($(".article-head", rd), { text: paper }),
+      MATH.typeset(content, { text: paper && body !== it.full_content }),
+    ]).finally(() => { if (S.current === it && content.isConnected) mountNotes(it, rd); });
     const sc = $(".reader-scroll", rd);
     const prog = $(".progress", rd);
     sc.addEventListener("scroll", () => {
@@ -1261,6 +1190,98 @@
       prog.style.width = (max > 0 ? (sc.scrollTop / max) * 100 : 0) + "%";
       $(".reader-bar", rd).classList.toggle("scrolled", sc.scrollTop > 4);
     }, { passive: true });
+  }
+
+  // ---- highlights, comments and share links (see notes.js) ----
+  let NOTES = null;
+  function dropNotes() { if (NOTES) { NOTES.destroy(); NOTES = null; } }
+  function mountNotes(it, rd) {
+    dropNotes();
+    NOTES = FRNotes.mount({
+      content: $(".content", rd), article: $(".article", rd), scroller: $(".reader-scroll", rd), host: rd,
+      api: {
+        list: () => api("GET", `/api/items/${it.id}/notes`).then((d) => { setShared(it, !!d.share); return d; }),
+        add: (b) => api("POST", `/api/items/${it.id}/notes`, b),
+        edit: (id, b) => api("PATCH", `/api/notes/${id}`, b),
+        del: (id) => api("DELETE", `/api/notes/${id}`),
+      },
+      me: { owner: true, name: S.user.username, canComment: true, guest: false },
+      label: "Notes",
+      toast: (m, err) => (err ? fail(new Error(m)) : toast(m)),
+      typeset: (el) => MATH.typeset(el, { text: true }),
+      onCount: (total, talk, all) => {
+        const nb = $(".notes-btn .nb", rd); if (nb) nb.textContent = total || "";
+        const x = S.items.find((i) => i.id === it.id);
+        const had = !!it.notes;
+        it.notes = all;
+        if (x && (x.notes || 0) !== all) { x.notes = all; updateItemEl(x); }
+        if (had !== !!all) refreshCounts();
+      },
+    });
+  }
+  function setShared(it, on) {
+    if (!!it.shared === on) return;
+    it.shared = on;
+    const x = S.items.find((i) => i.id === it.id);
+    if (x) { x.shared = on; updateItemEl(x); }
+    if (S.current === it) $(`.reader-bar [data-action="share"]`)?.classList.toggle("on", on);
+  }
+  function toggleFocus() {
+    const on = $("#app").classList.toggle("focus");
+    try { localStorage.setItem("focus", on ? "1" : ""); } catch (e) { /* */ }
+    const b = $(`.reader-bar [data-action="focus"]`); if (b) b.innerHTML = icon(on ? "minimize" : "maximize");
+  }
+
+  async function shareModal() {
+    const it = S.current; if (!it) return;
+    let share;
+    try { share = (await api("GET", `/api/items/${it.id}/notes`)).share; } catch (e) { return fail(e); }
+    const m = modal({ title: "Share with your notes", body: "" });
+    const url = () => location.origin + "/s/" + share.token;
+    const copy = () => navigator.clipboard.writeText(url()).then(() => toast("Link copied"), () => $(".share-link input", m.body)?.select());
+    const save = async (patch) => {
+      const d = await api("PUT", `/api/items/${it.id}/share`, { allow_comments: share ? share.allow_comments : true, ...patch });
+      share = d.share; applyCounts(d.counts); setShared(it, true); NOTES && NOTES.reload();
+    };
+    let armed = "";
+    const arm = (b, what, label) => {
+      if (armed === what) return true;
+      armed = what; b.textContent = label; b.classList.add("armed");
+      setTimeout(() => { if (armed === what) { armed = ""; draw(); } }, 3000);
+      return false;
+    };
+    function draw() {
+      armed = "";
+      if (!share) {
+        m.body.innerHTML = `<div class="share-intro"><span class="share-ico">${icon("link")}</span><div>
+            <b>Anyone with the link can read “${esc(it.title || "this article")}”</b>
+            <p>They'll see the article as you see it here, with your highlights and notes. Nothing is listed or searchable; only people you send the link to can open it.</p></div></div>
+          <label class="check"><input type="checkbox" name="allow" checked> Let them add comments too</label>`;
+        m.setActions([{ label: "Cancel", ghost: true, busy: false, run: () => {} },
+          { label: "Create link", icon: "link", primary: true, close: false, run: async () => { await save({ allow_comments: $("[name=allow]", m.body).checked }); draw(); copy(); } }]);
+        return;
+      }
+      m.body.innerHTML = `<div class="share-link"><input readonly value="${esc(url())}" aria-label="Share link"><button class="btn primary" data-sh="copy">${icon("link")}Copy</button></div>
+        <label class="check"><input type="checkbox" name="allow" ${share.allow_comments ? "checked" : ""}> People with the link can comment</label>
+        <p class="muted small share-note">Shared ${esc(fullDate(share.created_at))}. Your highlights and notes are visible to anyone with the link; you can delete anyone's comment.</p>
+        <div class="share-acts"><button class="btn ghost" data-sh="open">${icon("external")}Open</button>${navigator.share ? `<button class="btn ghost" data-sh="native">${icon("share")}Send…</button>` : ""}
+          <span class="grow"></span><button class="btn ghost" data-sh="reset">${icon("refresh")}New link</button><button class="btn ghost danger-text" data-sh="stop">Stop sharing</button></div>`;
+      m.setActions([]);
+      $("[name=allow]", m.body).onchange = (e) => save({ allow_comments: e.target.checked }).then(() => toast(e.target.checked ? "Comments on" : "Comments off"), fail);
+      m.body.onclick = async (e) => {
+        const b = e.target.closest("[data-sh]"); if (!b) return;
+        const act = b.dataset.sh;
+        if (act === "copy") copy();
+        if (act === "open") window.open(url(), "_blank", "noopener");
+        if (act === "native") navigator.share({ title: it.title, url: url() }).catch(() => {});
+        if (act === "reset" && arm(b, "reset", "Old link stops working — confirm")) { try { await save({ new_link: true }); draw(); copy(); } catch (x) { fail(x); } }
+        if (act === "stop" && arm(b, "stop", "Click again to stop")) {
+          try { const d = await api("DELETE", `/api/items/${it.id}/share`); applyCounts(d.counts); setShared(it, false); m.close(); toast("Link turned off"); } catch (x) { fail(x); }
+        }
+      };
+      $(".share-link input", m.body).onfocus = (e) => e.target.select();
+    }
+    draw();
   }
 
   let fetchingFull = false;
@@ -1315,7 +1336,8 @@
     ];
     if (it.url) {
       items.push({ label: "Copy link", icon: "link", run: () => navigator.clipboard.writeText(it.url).then(() => toast("Link copied")) });
-      if (navigator.share) items.push({ label: "Share…", icon: "share", run: () => navigator.share({ title: it.title, url: it.url }).catch(() => {}) });
+      items.push({ label: "Share with your notes…", icon: "link", run: shareModal });
+      if (navigator.share) items.push({ label: "Send original link…", icon: "share", run: () => navigator.share({ title: it.title, url: it.url }).catch(() => {}) });
       items.push({ label: "Reload full article", icon: "refresh", run: () => fetchFull("direct") });
       items.push({ label: "Load via archive.ph", icon: "archive", run: () => fetchFull("archive.ph") });
       items.push({ label: "Load via Wayback Machine", icon: "archive", run: () => fetchFull("wayback") });
@@ -1708,11 +1730,11 @@
     modal({ title: "Keyboard shortcuts", wide: true, body: `<div class="shortcuts">
       <h4>Navigation</h4>
       ${k("j", "Next article")}${k("k", "Previous article")}${k("Space", "Scroll article / next")}${k("Esc", "Back / close")}
-      ${k("g a", "All articles")}${k("g t", "Today")}${k("g s", "Starred")}${k("g l", "Read later")}${k("g e", "Archive")}
+      ${k("g a", "All articles")}${k("g t", "Today")}${k("g s", "Starred")}${k("g l", "Read later")}${k("g n", "Notes")}${k("g e", "Archive")}
       ${k("/", "Search")}${k("u", "Toggle unread only")}
       <h4>Article</h4>
       ${k("m", "Toggle read")}${k("s", "Star")}${k("b", "Read later")}${k("e", "Archive")}${k("v", "Open original")}
-      ${k("f", "Full article / feed content")}${k("c", "Load comments")}
+      ${k("f", "Full article / feed content")}${k("c", "Load comments")}${k("z", "Wide reading")}${k("Shift S", "Share with your notes")}
       <h4>General</h4>
       ${k("a", "Add subscription")}${k("Shift L", "Save a link")}${k("r", "Refresh")}${k("Shift A", "Mark all read")}
       ${k("1 2 3", "List / cards / magazine")}${k("t", "Cycle theme")}${k("[", "Toggle sidebar")}${k("?", "This help")}
@@ -1734,6 +1756,7 @@
         star: () => toggleStar(it), later: () => toggleLater(it), archive: () => toggleArchive(it), "toggle-read": () => setRead(it, !it.read),
         "item-menu": () => itemMenu(a), full: () => (it.full_content ? (S.mode = "full", renderReader()) : fetchFull()),
         comments: loadComments, "show-all": () => { S.unreadOnly = false; loadItems(); },
+        notes: () => NOTES && NOTES.toggle(), share: shareModal, focus: toggleFocus,
         "via-menu": () => openPopover(a, [
           { label: "Fetch directly again", icon: "refresh", run: () => fetchFull("direct") },
           { label: "Via archive.ph", icon: "archive", run: () => fetchFull("archive.ph") },
@@ -1804,7 +1827,7 @@
       const it = S.current;
       if (gPending) {
         gPending = false;
-        const map = { a: "all", t: "today", s: "starred", l: "later", u: "unread", e: "archive" };
+        const map = { a: "all", t: "today", s: "starred", l: "later", u: "unread", e: "archive", n: "notes" };
         if (map[e.key]) { setView({ type: "smart", id: map[e.key] }); e.preventDefault(); }
         return;
       }
@@ -1837,6 +1860,8 @@
         case "2": setLayout("cards"); break;
         case "3": setLayout("magazine"); break;
         case "[": $("#app").classList.toggle("sb-open"); break;
+        case "z": toggleFocus(); break;
+        case "S": shareModal(); break;
         case "?": helpModal(); break;
         case "g": gPending = true; setTimeout(() => (gPending = false), 1200); break;
         case "Escape":
@@ -1946,6 +1971,7 @@
     applyTheme(S.prefs.theme || "system");
     S.layout = S.prefs.view || "list";
     $("#app").dataset.layout = S.layout;
+    try { if (localStorage.getItem("focus")) $("#app").classList.add("focus"); } catch (e) { /* */ }
     S.unreadOnly = !!S.prefs.unread_only;
     const item = readURL();
     if (S.q) { $("#searchbar").hidden = false; $("#searchInput").value = S.q; }
