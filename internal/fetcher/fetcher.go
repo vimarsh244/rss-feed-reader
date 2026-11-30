@@ -204,6 +204,18 @@ func (s *Service) Refresh(ctx context.Context, f *store.Feed) (int, error) {
 	return added, nil
 }
 
+// QueueExtract asks the background worker to download the full article of
+// these items (skipping any when the queue is full).
+func (s *Service) QueueExtract(ids []int64) {
+	for _, id := range ids {
+		select {
+		case s.extractQ <- id:
+		default:
+			return
+		}
+	}
+}
+
 // QueueBackfill enqueues extraction of recent items of a feed (after enabling full content).
 func (s *Service) QueueBackfill(ctx context.Context, feedID int64) {
 	items, err := s.Store.ItemsNeedingExtraction(ctx, feedID, 30)

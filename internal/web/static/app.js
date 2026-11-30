@@ -12,16 +12,241 @@
   const isNarrow = () => matchMedia("(max-width: 1020px)").matches;
   const isMobile = () => matchMedia("(max-width: 760px)").matches;
 
+  // GETs the app can answer from the device when the server can't be reached.
+  const OFFLINE_GET = /^\/api\/(bootstrap$|items(\?|\/\d+$))/;
   async function api(method, path, body) {
     const opt = { method, headers: { "X-Requested-With": "feedreader" }, credentials: "same-origin" };
     if (body instanceof FormData) opt.body = body;
     else if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
-    const res = await fetch(path, opt);
+    const local = method === "GET" && OFFLINE_GET.test(path) && OFF.enabled();
+    let res;
+    try {
+      if (!navigator.onLine && local) throw new TypeError("offline");
+      // With articles saved on the device, don't sit on a hopeless connection.
+      let timer;
+      if (local) { const ac = new AbortController(); opt.signal = ac.signal; timer = setTimeout(() => ac.abort(), 8000); }
+      try { res = await fetch(path, opt); } finally { clearTimeout(timer); }
+    } catch (e) {
+      const alt = method === "GET" ? (local ? await OFF.get(path) : null) : await OFF.queue(method, path, body);
+      if (alt) { setOffline(true); return alt; }
+      setOffline(!navigator.onLine || S.offline);
+      throw new Error(method === "GET" && local ? "You're offline, and this article isn't saved on this device." : navigator.onLine ? "Can't reach the server. Check your connection." : "You're offline.");
+    }
     if (res.status === 401) { location.href = "/login"; throw new Error("signed out"); }
+    setOffline(false);
     let data = null;
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+    if (method === "GET" && local) OFF.remember(path, data);
     return data;
+  }
+
+  // ------------------------------------------------------------------ offline
+  // Articles are kept on the device (IndexedDB) so the installed app works
+  // without a connection: Read later, recent starred and the newest unread,
+  // with full text. Actions taken offline are queued and replayed later.
+  const OFF = (() => {
+    let dbp = null, syncing = false;
+    const ls = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+    const lsSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+    const limit = () => +ls("offline-limit", "150");
+    const images = () => ls("offline-images", "1") === "1";
+    const enabled = () => typeof indexedDB !== "undefined" && limit() > 0;
+    const done = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const finished = (t) => new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+    function db() {
+      return dbp || (dbp = new Promise((res, rej) => {
+        const r = indexedDB.open("feeds-offline", 1);
+        r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("items", { keyPath: "id" }); d.createObjectStore("kv"); d.createObjectStore("outbox", { autoIncrement: true }); };
+        r.onsuccess = () => res(r.result); r.onerror = () => { dbp = null; rej(r.error); };
+      }));
+    }
+    const store = async (name, mode = "readonly") => (await db()).transaction(name, mode).objectStore(name);
+    const get = async (name, key) => done((await store(name)).get(key));
+    const put = async (name, val, key) => done((await store(name, "readwrite")).put(val, key));
+    const all = async (name) => done((await store(name)).getAll());
+    async function entries(name) {
+      const out = []; const c = (await store(name)).openCursor();
+      return new Promise((res, rej) => { c.onsuccess = () => { const cur = c.result; if (!cur) return res(out); out.push([cur.key, cur.value]); cur.continue(); }; c.onerror = () => rej(c.error); });
+    }
+
+    // ---- answering GETs from the device
+    function descendants(fid) {
+      const ids = new Set([fid]); let grew = true;
+      while (grew) { grew = false; for (const f of S.folders) if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
+      return ids;
+    }
+    async function list(params) {
+      const p = new URLSearchParams(params);
+      const view = p.get("view"), feed = +p.get("feed"), folder = +p.get("folder"), q = (p.get("q") || "").toLowerCase();
+      const oldest = p.get("oldest") === "1", lim = +p.get("limit") || 40;
+      const before = +p.get("before"), beforeId = +p.get("before_id");
+      const folders = folder ? descendants(folder) : null;
+      const feedFolder = new Map(S.feeds.map((f) => [f.id, f.folder_id]));
+      const day = Date.now() / 1000 - 86400;
+      const special = ["starred", "later", "archive"].includes(view);
+      let items = (await all("items")).filter((it) => {
+        if (view === "starred" && !it.starred) return false;
+        if (view === "later" && !it.later) return false;
+        if (view === "archive" && !it.archived) return false;
+        if (view === "unread" && it.read) return false;
+        if (view === "today" && it.published_at < day) return false;
+        if (!q && !special && it.archived) return false;
+        if (p.get("unread") === "1" && !special && it.read) return false;
+        if (feed && it.feed_id !== feed) return false;
+        if (folders && !folders.has(feedFolder.get(it.feed_id))) return false;
+        if (q && !`${it.title} ${it.summary} ${it.feed_title} ${it.author}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const dir = oldest ? 1 : -1;
+      items.sort((a, b) => dir * (a.published_at - b.published_at || a.id - b.id));
+      if (before) items = items.filter((it) => oldest ? (it.published_at > before || (it.published_at === before && it.id > beforeId)) : (it.published_at < before || (it.published_at === before && it.id < beforeId)));
+      return { items: items.slice(0, lim), more: items.length > lim, _offline: true };
+    }
+    async function getLocal(path) {
+      try {
+        if (path === "/api/bootstrap") {
+          const b = await get("kv", "boot"); if (!b) return null;
+          // Keep counts that were adjusted by offline actions.
+          return S.user ? { ...b, counts: S.counts, feeds: S.feeds, folders: S.folders } : b;
+        }
+        const m = path.match(/^\/api\/items\/(\d+)$/);
+        if (m) { const it = await get("items", +m[1]); return it ? { ...it, _offline: true } : null; }
+        if (path.startsWith("/api/items?")) return await list(path.slice(11));
+      } catch (e) { /* storage unavailable */ }
+      return null;
+    }
+    async function remember(path, data) {
+      try {
+        if (path === "/api/bootstrap") {
+          const prev = await get("kv", "user");
+          if (prev && prev !== data.user.id) await wipe();
+          await put("kv", data.user.id, "user");
+          await put("kv", data, "boot");
+        } else if (/^\/api\/items\/\d+$/.test(path) && data && data.id) {
+          await put("items", data);
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    // ---- queueing actions taken offline
+    const ACTIONS = [
+      [/^\/api\/items\/read$/, (b) => b.ids.map((id) => [id, { read: b.read }])],
+      [/^\/api\/items\/(\d+)\/read$/, (b, m) => [[+m[1], { read: b.read }]]],
+      [/^\/api\/items\/(\d+)\/star$/, (b, m) => [[+m[1], { starred: b.starred }]]],
+      [/^\/api\/items\/(\d+)\/later$/, (b, m) => [[+m[1], b.later ? { later: true, archived: false } : { later: false }]]],
+      [/^\/api\/items\/(\d+)\/archive$/, (b, m) => [[+m[1], b.archived ? { archived: true, read: true, later: false } : { archived: false }]]],
+      [/^\/api\/items\/(\d+)\/restore$/, (b, m) => [[+m[1], { read: b.read, starred: b.starred, later: b.later, archived: b.archived }]]],
+      [/^\/api\/prefs$/, () => []],
+    ];
+    async function queue(method, path, body) {
+      if (!enabled() || body instanceof FormData || (method !== "POST" && method !== "PUT")) return null;
+      let patches = null;
+      for (const [re, fn] of ACTIONS) { const m = path.match(re); if (m) { patches = fn(body || {}, m); break; } }
+      if (!patches) return null;
+      try {
+        await put("outbox", { method, path, body });
+        const counts = { ...S.counts };
+        const t = (await db()).transaction("items", "readwrite"); const st = t.objectStore("items");
+        for (const [id, patch] of patches) {
+          const it = await done(st.get(id)); if (!it) continue;
+          for (const [k, key] of [["read", "unread"], ["starred", "starred"], ["later", "later"], ["archived", "archived"]]) {
+            if (!(k in patch) || !!patch[k] === !!it[k]) continue;
+            const on = k === "read" ? !patch[k] : !!patch[k];
+            counts[key] = Math.max(0, (counts[key] || 0) + (on ? 1 : -1));
+          }
+          st.put({ ...it, ...patch });
+        }
+        await finished(t);
+        return { ok: true, counts, _queued: true };
+      } catch (e) { return null; }
+    }
+    async function flush() {
+      let sent = 0;
+      for (const [key, op] of await entries("outbox")) {
+        let res;
+        try {
+          res = await fetch(op.path, { method: op.method, credentials: "same-origin", headers: { "X-Requested-With": "feedreader", "Content-Type": "application/json" }, body: JSON.stringify(op.body) });
+        } catch (e) { return sent; }
+        if (res.status === 401 || res.status >= 500) return sent; // try again later
+        (await store("outbox", "readwrite")).delete(key); // done, or rejected for good (e.g. the article was deleted)
+        sent++;
+      }
+      return sent;
+    }
+
+    // ---- downloading articles
+    async function sync() {
+      if (!enabled() || syncing || !navigator.onLine) return;
+      syncing = true;
+      try {
+        await flush();
+        const mine = await all("items");
+        const have = mine.map((it) => [it.id, it.full_content ? 1 : 0]);
+        const res = await fetch("/api/offline", { method: "POST", credentials: "same-origin", headers: { "X-Requested-With": "feedreader", "Content-Type": "application/json" }, body: JSON.stringify({ limit: limit(), have }) });
+        if (!res.ok) return;
+        const d = await res.json();
+        const old = new Map(mine.map((it) => [it.id, it]));
+        const keep = new Set(d.items.map((x) => x.id));
+        const saved = [];
+        const t = (await db()).transaction("items", "readwrite"); const st = t.objectStore("items");
+        for (const id of old.keys()) if (!keep.has(id)) st.delete(id);
+        for (const x of d.items) {
+          let it = x;
+          if (x.slim) { const o = old.get(x.id); if (!o) continue; it = { ...o, read: x.read, starred: x.starred, later: x.later, archived: x.archived }; }
+          st.put(it); saved.push(it);
+        }
+        await finished(t);
+        lsSet("offline-synced", String(Date.now()));
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+        if (images()) cacheImages(saved);
+      } catch (e) { /* try again next time */ } finally { syncing = false; }
+    }
+    function cacheImages(items) {
+      if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+      const urls = new Set();
+      // Pictures for what you're most likely to read: saved, starred, newest unread.
+      const pick = items.filter((it) => it.later || it.starred).concat(items.filter((it) => !it.read && !it.later && !it.starred).sort((a, b) => b.published_at - a.published_at).slice(0, 60));
+      for (const it of pick) {
+        if (it.image_url) urls.add(it.image_url);
+        for (const m of (it.full_content || it.content || "").matchAll(/<img[^>]+?src="([^"]+)"/g)) urls.add(m[1].replace(/&amp;/g, "&"));
+      }
+      for (const f of S.feeds) if (f.icon_url) urls.add(f.icon_url);
+      navigator.serviceWorker.controller.postMessage({ type: "cache-images", urls: [...urls].filter((u) => /^https?:/.test(u)) });
+    }
+    async function wipe() {
+      try {
+        const t = (await db()).transaction(["items", "kv", "outbox"], "readwrite");
+        ["items", "kv", "outbox"].forEach((n) => t.objectStore(n).clear());
+        await finished(t);
+      } catch (e) { /* ignore */ }
+      lsSet("offline-synced", null);
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: "clear" });
+    }
+    async function status() {
+      let count = 0, queued = 0, bytes = 0;
+      try { count = await done((await store("items")).count()); queued = await done((await store("outbox")).count()); } catch (e) { /* ignore */ }
+      try { bytes = (await navigator.storage.estimate()).usage || 0; } catch (e) { /* ignore */ }
+      return { count, queued, bytes, synced: +ls("offline-synced", "0") };
+    }
+    return { enabled, limit, images, get: getLocal, remember, queue, flush, sync, wipe, status,
+      setLimit: (n) => lsSet("offline-limit", String(n)), setImages: (v) => lsSet("offline-images", v ? "1" : "0"),
+      clearItems: async () => { try { (await store("items", "readwrite")).clear(); } catch (e) { /* ignore */ } lsSet("offline-synced", null); } };
+  })();
+
+  function setOffline(v) {
+    if (S.offline === v) return;
+    S.offline = v;
+    document.body.classList.toggle("is-offline", v);
+    const sub = $("#listSub"); if (sub && S.user) sub.textContent = viewSub();
+  }
+  async function backOnline() {
+    if (!navigator.onLine) return;
+    const sent = await OFF.flush();
+    try { await refreshCounts(); } catch (e) { return; }
+    if (S.listOffline) loadItems();
+    if (sent) toast(`Back online · synced ${sent} change${sent === 1 ? "" : "s"}`);
+    OFF.sync();
   }
 
   function ago(ts) {
@@ -46,6 +271,7 @@
     mode: "feed", // feed | full
     layout: "list",
     pendingRead: new Set(),
+    offline: false, listOffline: false,
   };
   const feedById = (id) => S.feeds.find((f) => f.id === id);
   const folderById = (id) => S.folders.find((f) => f.id === id);
@@ -444,7 +670,8 @@
     if (v.type === "folder") return folderById(v.id)?.name || "Folder";
     return { all: "All articles", unread: "Unread", today: "Today", starred: "Starred", later: "Read later", archive: "Archive" }[v.id] || "All articles";
   }
-  function viewSub() {
+  function viewSub() { return (S.offline ? "Offline · " : "") + viewSubText(); }
+  function viewSubText() {
     const v = S.view, c = S.counts;
     if (v.type === "feed") { const f = feedById(v.id); return f ? `${f.unread} unread${f.last_error ? " · last fetch failed" : ""}` : ""; }
     if (v.type === "folder") return `${folderTree().unreadOf(v.id)} unread · ${folderPath(v.id)}`;
@@ -495,7 +722,7 @@
   // ------------------------------------------------------------------ list
   function renderFilterbar() {
     $$("[data-filter]").forEach((b) => b.classList.toggle("on", (b.dataset.filter === "unread") === S.unreadOnly));
-    $$("[data-layout]").forEach((b) => b.classList.toggle("on", b.dataset.layout === S.layout));
+    $$("button[data-layout]").forEach((b) => b.classList.toggle("on", b.dataset.layout === S.layout));
     const noFilter = S.view.type === "smart" && ["starred", "later", "archive"].includes(S.view.id);
     $("#filterbar .seg[role=tablist]").style.visibility = noFilter ? "hidden" : "";
   }
@@ -532,11 +759,12 @@
       if (!append) list.innerHTML = "";
       S.items.push(...d.items);
       S.more = d.more;
+      if (!append) S.listOffline = !!d._offline;
       const frag = document.createDocumentFragment();
       d.items.forEach((it) => frag.appendChild(itemEl(it)));
       list.appendChild(frag);
       observeItems();
-      if (!S.items.length) list.innerHTML = emptyState();
+      if (!S.items.length) list.innerHTML = d._offline && !S.q ? `<div class="empty-state">${icon("archive")}<h3>Nothing saved here</h3><p>You're offline. This device keeps Read later, recent starred and your newest unread articles; set how many in <b>View options → Offline reading</b>.</p></div>` : emptyState();
       $("#listFoot").innerHTML = S.more ? '<span class="spinner"></span>' : (S.items.length > 6 ? "You're all caught up ✨" : "");
     } catch (e) {
       if (seq === loadSeq) { list.innerHTML = `<div class="empty-state">${icon("alert")}<h3>Couldn't load articles</h3><p>${esc(e.message)}</p></div>`; }
@@ -817,6 +1045,7 @@
           await refreshCounts();
         }
         if (S.counts.all !== before) loadItems();
+        OFF.sync();
       }
     } catch (e) { fail(e); }
     finally { b.classList.remove("spinning"); }
@@ -859,7 +1088,7 @@
     const teaser = (it.content || "").replace(/<[^>]+>/g, "").trim().length < 600;
     const autoFetch = S.prefs.open_full_by_default !== false && !it.full_content && it.url && !it.extract_error &&
       teaser && !["pr", "release", "issue", "commit", "mail", "paper", "saved"].includes(meta.type) && it.url !== it.comments_url;
-    if (autoFetch) fetchFull("", true);
+    if (autoFetch && !S.offline) fetchFull("", true);
   }
 
   function renderReaderBar() {
@@ -1320,6 +1549,7 @@
       { label: "Magazine", icon: "grid", checked: S.layout === "magazine", kbd: "3", run: () => setLayout("magazine") },
       { header: "Reading" },
       { label: "Swipe actions…", icon: "sliders", run: swipeSettings },
+      { label: "Offline reading…", icon: "download", run: offlineSettings },
       { label: "Mark read when opened", checked: !!S.prefs.mark_read_on_open, run: () => savePrefs({ mark_read_on_open: !S.prefs.mark_read_on_open }) },
       { label: "Mark read on scroll", checked: !!S.prefs.mark_read_on_scroll, run: () => { savePrefs({ mark_read_on_scroll: !S.prefs.mark_read_on_scroll }); observeItems(); } },
       { label: "Larger text", icon: "type", run: () => { savePrefs({ font_size: Math.min(28, (S.prefs.font_size || 18) + 1) }); renderReader(); } },
@@ -1338,6 +1568,34 @@
         <label>Swipe right →${sel("swipe_right", S.prefs.swipe_right || "archive")}</label>`,
       actions: [{ label: "Cancel", ghost: true, busy: false, run: () => {} },
         { label: "Save", primary: true, run: async (m) => { await savePrefs({ swipe_left: $("[name=swipe_left]", m.body).value, swipe_right: $("[name=swipe_right]", m.body).value }); toast("Swipe actions saved"); } }],
+    });
+  }
+
+  const fmtBytes = (n) => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? Math.round(n / 1e6) + " MB" : Math.round(n / 1e3) + " KB";
+  function offlineSettings() {
+    const n = OFF.limit();
+    const opts = [[0, "Off"], [50, "50"], [150, "150"], [300, "300"], [500, "500"]];
+    const m = modal({
+      title: "Offline reading",
+      body: `<p class="hint" style="margin:0">This device keeps articles so you can read them with no connection, which is handy in the installed app. It saves everything in <b>Read later</b>, your recent starred articles and the newest unread ones, with the full text. Marking read, starring and archiving work offline and sync when you're back.</p>
+        <label>Newest unread articles to keep<select name="limit">${opts.map(([v, l]) => `<option value="${v}" ${v === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="check"><input type="checkbox" name="images" ${OFF.images() ? "checked" : ""}> Save pictures too (uses more space)</label>
+        <p class="hint" id="offStatus" style="margin:0">…</p>`,
+      actions: [
+        { label: "Remove saved articles", ghost: true, run: async () => { await OFF.clearItems(); toast("Saved articles removed from this device"); } },
+        { label: "Save", primary: true, run: async (mm) => {
+          const lim = +$("[name=limit]", mm.body).value;
+          OFF.setLimit(lim); OFF.setImages($("[name=images]", mm.body).checked);
+          if (!lim) { await OFF.clearItems(); toast("Offline reading is off"); return; }
+          toast("Saving articles for offline reading…");
+          await OFF.sync();
+          const st = await OFF.status();
+          toast(`${st.count} articles available offline`);
+        } }],
+    });
+    OFF.status().then((st) => {
+      const el = $("#offStatus", m.body); if (!el) return;
+      el.textContent = st.synced ? `${st.count} articles saved · updated ${ago(st.synced / 1000)}${ago(st.synced / 1000) === "now" ? "" : " ago"} · ${fmtBytes(st.bytes)} used${st.queued ? ` · ${st.queued} change${st.queued === 1 ? "" : "s"} waiting to sync` : ""}` : "Nothing saved yet.";
     });
   }
 
@@ -1421,7 +1679,7 @@
       if (t) { const c = t.closest(".comment"); c.classList.toggle("collapsed"); t.textContent = c.classList.contains("collapsed") ? "[+]" : "[–]"; }
     });
     $$("[data-filter]").forEach((b) => b.addEventListener("click", () => { S.unreadOnly = b.dataset.filter === "unread"; savePrefs({ unread_only: S.unreadOnly }); loadItems(); }));
-    $$("[data-layout]").forEach((b) => b.addEventListener("click", () => setLayout(b.dataset.layout)));
+    $$("button[data-layout]").forEach((b) => b.addEventListener("click", () => setLayout(b.dataset.layout)));
     $("#searchInput").addEventListener("input", debounce((e) => { S.q = e.target.value.trim(); loadItems(); syncURL(true); }, 280));
     $("#searchInput").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeSearch(); e.target.blur(); } if (e.key === "Enter") e.target.blur(); });
     addEventListener("popstate", onPopState);
@@ -1598,6 +1856,22 @@
     await loadItems();
     if (item) { S.selectedId = item; select(item, { push: false }); }
     startPolling();
+    startOffline();
+  }
+
+  function startOffline() {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    addEventListener("online", backOnline);
+    addEventListener("offline", () => { setOffline(true); toast("You're offline. Showing articles saved on this device."); });
+    if (!navigator.onLine) setOffline(true);
+    // Signing out removes this account's articles from the device.
+    const out = $('form[action="/logout"]');
+    if (out) out.addEventListener("submit", (e) => { e.preventDefault(); OFF.wipe().finally(() => out.submit()); });
+    let last = 0;
+    const tick = () => { if (!document.hidden && navigator.onLine && Date.now() - last > 10 * 60000) { last = Date.now(); OFF.flush().then(() => OFF.sync()); } };
+    setTimeout(tick, 4000);
+    setInterval(tick, 60000);
+    document.addEventListener("visibilitychange", tick);
   }
   init();
 })();

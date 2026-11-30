@@ -2,6 +2,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -93,6 +94,14 @@ func (s *Server) Handler() http.Handler {
 			"share_target": map[string]any{"action": "/save", "method": "GET", "params": map[string]string{"title": "title", "text": "text", "url": "url"}},
 		})
 	})
+	// The service worker must be served from the root so it can control the
+	// whole app; its version follows the static assets so deploys update it.
+	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := staticFS.ReadFile("static/sw.js")
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(bytes.ReplaceAll(b, []byte("__VERSION__"), []byte(assetVersion)))
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	mux.HandleFunc("GET /login", s.loginPage)
@@ -123,6 +132,7 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/items/{id}/archive", s.apiItemArchive)
 	api("POST /api/items/{id}/restore", s.apiItemRestore)
 	api("POST /api/archive-all", s.apiArchiveAll)
+	api("POST /api/offline", s.apiOffline)
 	api("POST /api/save", s.apiSaveURL)
 	api("GET /api/items/{id}/discussion", s.apiItemDiscussion)
 	api("POST /api/items/read", s.apiItemsRead)

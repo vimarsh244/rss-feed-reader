@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vimarsh244/rss-feed-reader/internal/sanitize"
 	"github.com/vimarsh244/rss-feed-reader/internal/sources"
 	"github.com/vimarsh244/rss-feed-reader/internal/store"
 )
@@ -633,4 +634,93 @@ func (s *Server) apiPrefs(w http.ResponseWriter, r *http.Request, u *store.User)
 		return
 	}
 	writeJSON(w, map[string]any{"prefs": p})
+}
+
+// apiOffline returns the articles a device should keep for offline reading:
+// everything in Read later, recent starred items and the newest unread ones.
+// The client lists what it already has ("have": [[id, hasFullArticle], …]);
+// those come back as flags only unless a full article has appeared since.
+// Teaser-only articles are queued for extraction so a later sync can carry
+// the whole text.
+func (s *Server) apiOffline(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var body struct {
+		Limit int        `json:"limit"`
+		Have  [][2]int64 `json:"have"`
+	}
+	if err := decode(r, &body); err != nil {
+		apiErr(w, err)
+		return
+	}
+	if body.Limit < 0 || body.Limit > 1000 {
+		body.Limit = 1000
+	}
+	have := make(map[int64]bool, len(body.Have))
+	for _, h := range body.Have {
+		have[h[0]] = h[1] == 1
+	}
+	ctx := r.Context()
+	var ids []int64
+	seen := map[int64]bool{}
+	add := func(q store.Query, max int) {
+		q.UserID = u.ID
+		for len(ids) < 2000 && max > 0 {
+			q.Limit = min(max, 200)
+			list, err := s.Store.ListItems(ctx, q)
+			if err != nil || len(list) == 0 {
+				return
+			}
+			for _, it := range list {
+				if !seen[it.ID] {
+					seen[it.ID] = true
+					ids = append(ids, it.ID)
+				}
+			}
+			max -= len(list)
+			if len(list) < q.Limit {
+				return
+			}
+			last := list[len(list)-1]
+			q.Before, q.BeforeID = last.PublishedAt, last.ID
+		}
+	}
+	if body.Limit > 0 {
+		add(store.Query{View: "later"}, 500)
+		add(store.Query{View: "starred"}, 100)
+		add(store.Query{View: "unread"}, body.Limit)
+	}
+	out := make([]any, 0, len(ids))
+	var extract []int64
+	for _, id := range ids {
+		it, err := s.Store.GetItem(ctx, u.ID, id)
+		if err != nil {
+			continue
+		}
+		if full, ok := have[id]; ok && (full || it.FullContent == "") {
+			out = append(out, map[string]any{"id": it.ID, "read": it.Read, "starred": it.Starred, "later": it.Later, "archived": it.Archived, "slim": true})
+		} else {
+			out = append(out, it)
+		}
+		if it.FullContent == "" && it.ExtractError == "" && it.URL != "" && it.URL != it.CommentsURL && len(extract) < 40 &&
+			len(sanitize.Text(it.Content)) < 600 && offlineExtractable(it.Meta) {
+			extract = append(extract, it.ID)
+		}
+	}
+	if len(extract) > 0 {
+		s.Fetcher.QueueExtract(extract)
+	}
+	writeJSON(w, map[string]any{"items": out})
+}
+
+// offlineExtractable mirrors the reader's rule for which kinds of item have
+// an article worth downloading (not PRs, mailing-list threads, papers, …).
+func offlineExtractable(meta string) bool {
+	var m struct {
+		Type string `json:"type"`
+	}
+	json.Unmarshal([]byte(meta), &m)
+	switch m.Type {
+	case "pr", "release", "issue", "commit", "mail", "paper", "saved":
+		return false
+	}
+	return true
 }

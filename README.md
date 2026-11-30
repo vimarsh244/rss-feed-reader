@@ -56,6 +56,7 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 - Smart views: All, Today, Starred, **Read later** and **Archive**.
 - **Swipe gestures** on phones: by default swipe left to save for later and swipe right to archive. Either direction can be set to Read later, Archive, Mark read/unread, Star or nothing.
 - **Archive** clears an article out of your feeds but keeps it (it's marked read, still found by search, and never deleted by retention). Undo is available, and you can bulk-archive "articles I've read" in any feed or folder.
+- **Offline reading**: the installed app (PWA) keeps articles on your phone, including everything in Read later, recent starred and the newest unread (50–500, set per device under *View options → Offline reading*), with the full text and pictures. With no connection the app still opens, and marking read, starring and archiving are queued and synced when you're back online. Signing out removes the saved copy.
 - **Save any link to Read later** with the button, a bookmarklet, or the phone share sheet (the app installs as a PWA with a share target).
 - Per-feed settings: rename, folder, full content, include in digest, pause, and an *exclude* regex filter.
 - Full-text search (SQLite FTS5), OPML import/export (nested folders are kept, and GitHub/HN/Apache/arXiv subscriptions round-trip).

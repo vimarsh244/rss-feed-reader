@@ -645,3 +645,7 @@ details.menu summary::-webkit-details-marker { display: none; }
   .radio-cards { grid-template-columns: 1fr; }
   .page-top .brand { display: none; }
 }
+
+/* offline */
+.is-offline #listSub { color: #d97706; }
+.is-offline [data-action="refresh"] { opacity: .4; }
