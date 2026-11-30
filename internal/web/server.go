@@ -143,6 +143,25 @@ func (s *Server) Handler() http.Handler {
 	return s.securityHeaders(s.logRequests(mux))
 }
 
+// assetVersion fingerprints the embedded static files. It goes into the
+// ?v= of CSS/JS links, so every deploy that changes them busts the browser
+// cache (the files themselves are cached as immutable).
+var assetVersion = func() string {
+	h := sha256.New()
+	fs.WalkDir(staticFS, "static", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := staticFS.ReadFile(path)
+		if err == nil {
+			h.Write([]byte(path))
+			h.Write(b)
+		}
+		return err
+	})
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}()
+
 func cacheControl(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("v") != "" {
@@ -275,7 +294,7 @@ func (s *Server) render(w http.ResponseWriter, name string, data map[string]any)
 		data = map[string]any{}
 	}
 	data["SiteName"] = s.Settings.SiteName()
-	data["Version"] = s.Version
+	data["Version"] = assetVersion
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// Pages depend on who is signed in: never let the browser show a stale copy
 	// from its back/forward cache (e.g. the sign-in form after signing in).

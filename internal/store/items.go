@@ -351,9 +351,9 @@ func (s *Store) MarkAllRead(ctx context.Context, q Query, olderThan int64) (int6
 }
 
 type Counts struct {
-	All     int `json:"all"`
-	Unread  int `json:"unread"`
-	Starred int `json:"starred"`
+	All      int `json:"all"`
+	Unread   int `json:"unread"`
+	Starred  int `json:"starred"`
 	Later    int `json:"later"`
 	Archived int `json:"archived"`
 	Today    int `json:"today"`
