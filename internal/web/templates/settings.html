@@ -86,6 +86,9 @@
         <label class="check span2"><input type="checkbox" name="open_full_by_default" {{if .Prefs.OpenFullByDefault}}checked{{end}}> Show the full article inside the reader when available (instead of the feed summary)</label>
         <label class="check span2"><input type="checkbox" name="mark_read_on_open" {{if .Prefs.MarkReadOnOpen}}checked{{end}}> Mark articles as read when opened</label>
         <label class="check span2"><input type="checkbox" name="mark_read_on_scroll" {{if .Prefs.MarkReadOnScroll}}checked{{end}}> Mark articles as read when scrolled past in the list</label>
+        <label>Swipe left on an article<select name="swipe_left">{{template "swipeopts" .Prefs.SwipeLeft}}</select></label>
+        <label>Swipe right on an article<select name="swipe_right">{{template "swipeopts" .Prefs.SwipeRight}}</select></label>
+        <p class="muted small span2">Swipe gestures work on touch screens. Archived articles leave your feeds but are kept in <b>Archive</b>, and they still show up in search.</p>
         <label class="check span2"><input type="checkbox" name="unread_only" {{if .Prefs.UnreadOnly}}checked{{end}}> Show only unread articles by default</label>
         <label class="check span2"><input type="checkbox" name="sort_oldest" {{if .Prefs.SortOldest}}checked{{end}}> Oldest first</label>
         <div class="span2"><button class="btn primary">Save preferences</button></div>
@@ -137,3 +140,5 @@ try {
 } catch (e) {}
 </script>
 {{end}}
+
+{{define "swipeopts"}}{{$v := .}}{{range $o := (list "later" "archive" "read" "star" "none")}}<option value="{{$o}}" {{if eq $v $o}}selected{{end}}>{{if eq $o "later"}}Read later{{else if eq $o "archive"}}Archive{{else if eq $o "read"}}Mark read / unread{{else if eq $o "star"}}Star{{else}}Nothing{{end}}</option>{{end}}{{end}}

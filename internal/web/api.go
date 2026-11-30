@@ -153,6 +153,66 @@ func (s *Server) apiItemLater(w http.ResponseWriter, r *http.Request, u *store.U
 	writeJSON(w, map[string]any{"ok": true, "counts": s.Store.Counts(r.Context(), u.ID)})
 }
 
+// apiItemArchive moves an item into or out of the archive.
+func (s *Server) apiItemArchive(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var body struct {
+		Archived bool `json:"archived"`
+	}
+	if err := decode(r, &body); err != nil {
+		apiErr(w, err)
+		return
+	}
+	if err := s.Store.SetArchived(r.Context(), u.ID, []int64{pathID(r)}, body.Archived); err != nil {
+		apiErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "counts": s.Store.Counts(r.Context(), u.ID)})
+}
+
+// apiItemRestore puts an item's flags back exactly as they were (used by Undo).
+func (s *Server) apiItemRestore(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var body store.ItemFlags
+	if err := decode(r, &body); err != nil {
+		apiErr(w, err)
+		return
+	}
+	if err := s.Store.RestoreFlags(r.Context(), u.ID, pathID(r), body); err != nil {
+		apiErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "counts": s.Store.Counts(r.Context(), u.ID)})
+}
+
+func (s *Server) apiArchiveAll(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var body struct {
+		View      string `json:"view"`
+		FeedID    int64  `json:"feed_id"`
+		FolderID  int64  `json:"folder_id"`
+		Search    string `json:"q"`
+		ReadOnly  bool   `json:"read_only"`
+		OlderThan int64  `json:"older_than"` // seconds ago
+	}
+	if err := decode(r, &body); err != nil {
+		apiErr(w, err)
+		return
+	}
+	if body.View == "archive" {
+		jsonError(w, http.StatusBadRequest, "already archived")
+		return
+	}
+	q := store.Query{UserID: u.ID, View: body.View, FeedID: body.FeedID, FolderID: body.FolderID, Search: body.Search}
+	var cutoff int64
+	if body.OlderThan > 0 {
+		cutoff = time.Now().Unix() - body.OlderThan
+	}
+	n, err := s.Store.ArchiveAll(r.Context(), q, body.ReadOnly, cutoff)
+	if err != nil {
+		apiErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "archived": n, "counts": s.Store.Counts(r.Context(), u.ID)})
+}
+
 func (s *Server) apiSaveURL(w http.ResponseWriter, r *http.Request, u *store.User) {
 	var body struct {
 		URL   string `json:"url"`
@@ -566,6 +626,8 @@ func (s *Server) apiPrefs(w http.ResponseWriter, r *http.Request, u *store.User)
 	if p.FontSize < 12 || p.FontSize > 30 {
 		p.FontSize = 18
 	}
+	p.SwipeLeft = swipeAction(p.SwipeLeft, "later")
+	p.SwipeRight = swipeAction(p.SwipeRight, "archive")
 	if err := s.Store.UpdatePrefs(r.Context(), u.ID, p); err != nil {
 		apiErr(w, err)
 		return

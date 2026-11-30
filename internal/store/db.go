@@ -168,6 +168,12 @@ ALTER TABLE items ADD COLUMN later INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE items ADD COLUMN later_at INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX items_user_later ON items(user_id, later, later_at DESC);
 `,
+	// 3: archive — items cleared out of the feeds but kept
+	`
+ALTER TABLE items ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE items ADD COLUMN archived_at INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX items_user_archived ON items(user_id, archived, archived_at DESC);
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

@@ -152,6 +152,8 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request, u *store
 		p.UnreadOnly = r.FormValue("unread_only") == "on"
 		p.SortOldest = r.FormValue("sort_oldest") == "on"
 		p.OpenFullByDefault = r.FormValue("open_full_by_default") == "on"
+		p.SwipeLeft = swipeAction(r.FormValue("swipe_left"), "later")
+		p.SwipeRight = swipeAction(r.FormValue("swipe_right"), "archive")
 		s.Store.UpdatePrefs(ctx, u.ID, p)
 		redirectOK(w, r, "/settings", "Reading preferences saved.", "#reading")
 	case "password":
@@ -182,6 +184,16 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request, u *store
 	default:
 		http.Error(w, "unknown section", 400)
 	}
+}
+
+// swipeAction validates a swipe preference, falling back to def.
+func swipeAction(v, def string) string {
+	for _, a := range store.SwipeActions {
+		if v == a {
+			return v
+		}
+	}
+	return def
 }
 
 func oneOf(v string, allowed ...string) string {

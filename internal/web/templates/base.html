@@ -27,3 +27,33 @@
 {{template "body" .}}
 </body>
 </html>{{end}}
+
+{{define "authscript"}}
+<script>
+// Submit sign-in/sign-up in the background and *replace* this page with the
+// app, so the browser's back button never lands on the sign-in form again.
+(function () {
+  var f = document.querySelector("form[data-auth]");
+  if (!f || !window.fetch) return;
+  f.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var btn = f.querySelector("[type=submit]");
+    if (btn) btn.disabled = true;
+    fetch(f.getAttribute("action") || location.pathname, { method: "POST", body: new URLSearchParams(new FormData(f)), credentials: "same-origin" })
+      .then(function (res) {
+        var path = new URL(res.url).pathname;
+        if (res.ok && res.redirected && path !== "/login" && path !== "/signup") { location.replace(res.url); return; }
+        return res.text().then(function (text) {
+          var doc = new DOMParser().parseFromString(text, "text/html");
+          var fresh = doc.querySelector(".auth-card .alert"), old = f.querySelector(".alert");
+          if (old) old.remove();
+          if (fresh) { var at = f.querySelector("label"); f.insertBefore(document.importNode(fresh, true), at); }
+          var pw = f.querySelector("[type=password]"); if (pw) { pw.value = ""; pw.focus(); }
+          if (btn) btn.disabled = false;
+        });
+      })
+      .catch(function () { f.submit(); });
+  });
+})();
+</script>
+{{end}}

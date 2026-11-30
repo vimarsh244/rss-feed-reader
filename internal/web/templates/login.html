@@ -13,7 +13,7 @@
       </ul>
     </div>
   </div>
-  <form class="auth-card" method="post" action="/login">
+  <form class="auth-card" data-auth method="post" action="/login">
     <div class="brand"><span class="brand-mark"></span>{{.SiteName}}</div>
     <h1>Welcome back</h1>
     <p class="muted">Sign in to catch up on your feeds.</p>
@@ -25,4 +25,5 @@
     {{if .SignupAllowed}}<p class="auth-alt">New here? <a href="/signup">Create an account</a></p>{{end}}
   </form>
 </main>
+{{template "authscript"}}
 {{end}}

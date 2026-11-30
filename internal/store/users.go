@@ -28,10 +28,16 @@ type Prefs struct {
 	UnreadOnly        bool   `json:"unread_only"`
 	SortOldest        bool   `json:"sort_oldest"`
 	OpenFullByDefault bool   `json:"open_full_by_default"`
+	SwipeLeft         string `json:"swipe_left"`  // action when an article is swiped left (on touch screens)
+	SwipeRight        string `json:"swipe_right"` // action when swiped right
 }
 
+// SwipeActions are the actions an article list swipe can trigger.
+var SwipeActions = []string{"later", "archive", "read", "star", "none"}
+
 func DefaultPrefs() Prefs {
-	return Prefs{Theme: "system", Accent: "orange", View: "list", FontSize: 18, FontFamily: "serif", ContentWidth: "normal", MarkReadOnOpen: true, UnreadOnly: false, OpenFullByDefault: true}
+	return Prefs{Theme: "system", Accent: "orange", View: "list", FontSize: 18, FontFamily: "serif", ContentWidth: "normal", MarkReadOnOpen: true, UnreadOnly: false, OpenFullByDefault: true,
+		SwipeLeft: "later", SwipeRight: "archive"}
 }
 
 type User struct {

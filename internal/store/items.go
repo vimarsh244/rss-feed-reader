@@ -31,6 +31,7 @@ type Item struct {
 	Read          bool   `json:"read"`
 	Starred       bool   `json:"starred"`
 	Later         bool   `json:"later"`
+	Archived      bool   `json:"archived"`
 
 	// joined
 	FeedTitle string `json:"feed_title,omitempty"`
@@ -73,7 +74,7 @@ func (s *Store) SetFullContent(ctx context.Context, itemID int64, html, source, 
 // Query describes a list of items to show.
 type Query struct {
 	UserID     int64
-	View       string // all | unread | starred | today
+	View       string // all | unread | starred | later | archive | today
 	FeedID     int64
 	FolderID   int64
 	Search     string
@@ -94,13 +95,20 @@ func (s *Store) where(ctx context.Context, q Query) (string, []any, error) {
 		conds = append(conds, "i.starred = 1")
 	case "later":
 		conds = append(conds, "i.later = 1")
+	case "archive":
+		conds = append(conds, "i.archived = 1")
 	case "unread":
 		conds = append(conds, "i.read = 0")
 	case "today":
 		conds = append(conds, "i.published_at >= ?")
 		args = append(args, time.Now().Add(-24*time.Hour).Unix())
 	}
-	if q.UnreadOnly && q.View != "starred" && q.View != "later" {
+	// Archived items leave the feeds; they stay visible in Starred, Read later,
+	// the Archive itself and search results.
+	if q.Search == "" && q.View != "starred" && q.View != "later" && q.View != "archive" {
+		conds = append(conds, "i.archived = 0")
+	}
+	if q.UnreadOnly && q.View != "starred" && q.View != "later" && q.View != "archive" {
 		conds = append(conds, "i.read = 0")
 	}
 	if q.FeedID > 0 {
@@ -149,13 +157,13 @@ func ftsQuery(s string) string {
 	return strings.Join(parts, " AND ")
 }
 
-const itemListCols = `i.id, i.feed_id, i.url, i.title, i.author, i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.later, i.extract_source,
+const itemListCols = `i.id, i.feed_id, i.url, i.title, i.author, i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.later, i.archived, i.extract_source,
 	COALESCE(NULLIF(f.custom_title,''), NULLIF(f.title,''), f.url), f.kind, f.site_url, f.icon_url`
 
 func scanListItem(rows *sql.Rows) (*Item, error) {
 	var it Item
 	err := rows.Scan(&it.ID, &it.FeedID, &it.URL, &it.Title, &it.Author, &it.Summary, &it.ImageURL, &it.CommentsURL, &it.Meta,
-		&it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later, &it.ExtractSource, &it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon)
+		&it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later, &it.Archived, &it.ExtractSource, &it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon)
 	return &it, err
 }
 
@@ -170,6 +178,9 @@ func (s *Store) ListItems(ctx context.Context, q Query) ([]*Item, error) {
 	}
 	if q.View == "later" && q.Search == "" {
 		order = "i.later_at DESC, i.id DESC"
+	}
+	if q.View == "archive" && q.Search == "" {
+		order = "i.archived_at DESC, i.id DESC"
 	}
 	if q.Before > 0 || q.BeforeID > 0 {
 		if q.Oldest {
@@ -205,11 +216,11 @@ func (s *Store) ListItems(ctx context.Context, q Query) ([]*Item, error) {
 func (s *Store) GetItem(ctx context.Context, userID, id int64) (*Item, error) {
 	var it Item
 	err := s.DB.QueryRowContext(ctx, `SELECT i.id, i.feed_id, i.user_id, i.guid, i.url, i.title, i.author, i.content, i.full_content, i.extract_source, i.extract_error,
-		i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.later,
+		i.summary, i.image_url, i.comments_url, i.meta, i.published_at, i.fetched_at, i.read, i.starred, i.later, i.archived,
 		COALESCE(NULLIF(f.custom_title,''), NULLIF(f.title,''), f.url), f.kind, f.site_url, f.icon_url
 		FROM items i JOIN feeds f ON f.id = i.feed_id WHERE i.id = ? AND i.user_id = ?`, id, userID).Scan(
 		&it.ID, &it.FeedID, &it.UserID, &it.GUID, &it.URL, &it.Title, &it.Author, &it.Content, &it.FullContent, &it.ExtractSource, &it.ExtractError,
-		&it.Summary, &it.ImageURL, &it.CommentsURL, &it.Meta, &it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later,
+		&it.Summary, &it.ImageURL, &it.CommentsURL, &it.Meta, &it.PublishedAt, &it.FetchedAt, &it.Read, &it.Starred, &it.Later, &it.Archived,
 		&it.FeedTitle, &it.FeedKind, &it.FeedSite, &it.FeedIcon)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -235,9 +246,88 @@ func (s *Store) SetStarred(ctx context.Context, userID, id int64, starred bool) 
 	return err
 }
 
+// SetLater adds or removes an item from Read later. Saving an archived item
+// for later brings it back out of the archive.
 func (s *Store) SetLater(ctx context.Context, userID, id int64, later bool) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE items SET later = ?, later_at = ? WHERE user_id = ? AND id = ?`, b2i(later), now(), userID, id)
+	q := `UPDATE items SET later = ?, later_at = ? WHERE user_id = ? AND id = ?`
+	if later {
+		q = `UPDATE items SET later = ?, later_at = ?, archived = 0 WHERE user_id = ? AND id = ?`
+	}
+	_, err := s.DB.ExecContext(ctx, q, b2i(later), now(), userID, id)
 	return err
+}
+
+// ItemFlags is the user state of an item, used to undo an action exactly.
+type ItemFlags struct {
+	Read     bool `json:"read"`
+	Starred  bool `json:"starred"`
+	Later    bool `json:"later"`
+	Archived bool `json:"archived"`
+}
+
+func (s *Store) RestoreFlags(ctx context.Context, userID, id int64, f ItemFlags) error {
+	t := now()
+	res, err := s.DB.ExecContext(ctx, `UPDATE items SET read = ?, starred = ?, later = ?, archived = ?,
+		starred_at = CASE WHEN starred = ? THEN starred_at ELSE ? END,
+		later_at = CASE WHEN later = ? THEN later_at ELSE ? END,
+		archived_at = CASE WHEN archived = ? THEN archived_at ELSE ? END
+		WHERE user_id = ? AND id = ?`,
+		b2i(f.Read), b2i(f.Starred), b2i(f.Later), b2i(f.Archived),
+		b2i(f.Starred), t, b2i(f.Later), t, b2i(f.Archived), t, userID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetArchived moves items into (or back out of) the archive. Archiving marks
+// them read and takes them off the Read later list.
+func (s *Store) SetArchived(ctx context.Context, userID int64, ids []int64, archived bool) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	t := now()
+	args := []any{t, userID}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	q := `UPDATE items SET archived = 1, archived_at = ?, read = 1, read_at = CASE WHEN read = 1 THEN read_at ELSE ? END, later = 0 WHERE user_id = ? AND id IN (` + ph + `)`
+	if archived {
+		args = append([]any{t}, args...)
+	} else {
+		q = `UPDATE items SET archived = 0, archived_at = ? WHERE user_id = ? AND id IN (` + ph + `)`
+	}
+	_, err := s.DB.ExecContext(ctx, q, args...)
+	return err
+}
+
+// ArchiveAll archives everything matched by q (ignoring pagination). With
+// readOnly, only articles already read are archived.
+func (s *Store) ArchiveAll(ctx context.Context, q Query, readOnly bool, olderThan int64) (int64, error) {
+	q.UnreadOnly = false
+	where, args, err := s.where(ctx, q)
+	if err != nil {
+		return 0, err
+	}
+	if readOnly {
+		where += " AND i.read = 1"
+	}
+	if olderThan > 0 {
+		where += " AND i.published_at < ?"
+		args = append(args, olderThan)
+	}
+	t := now()
+	res, err := s.DB.ExecContext(ctx, `UPDATE items SET archived = 1, archived_at = ?, later = 0, read_at = CASE WHEN read = 1 THEN read_at ELSE ? END, read = 1
+		WHERE archived = 0 AND id IN (SELECT i.id FROM items i JOIN feeds f ON f.id = i.feed_id WHERE `+where+`)`,
+		append([]any{t, t}, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // MarkAllRead marks everything matched by q (ignoring pagination) as read.
@@ -264,14 +354,15 @@ type Counts struct {
 	All     int `json:"all"`
 	Unread  int `json:"unread"`
 	Starred int `json:"starred"`
-	Later   int `json:"later"`
-	Today   int `json:"today"`
+	Later    int `json:"later"`
+	Archived int `json:"archived"`
+	Today    int `json:"today"`
 }
 
 func (s *Store) Counts(ctx context.Context, userID int64) Counts {
 	var c Counts
-	s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(read = 0),0), COALESCE(SUM(starred),0), COALESCE(SUM(later),0), COALESCE(SUM(published_at >= ? AND read = 0),0) FROM items WHERE user_id = ?`,
-		time.Now().Add(-24*time.Hour).Unix(), userID).Scan(&c.All, &c.Unread, &c.Starred, &c.Later, &c.Today)
+	s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(read = 0),0), COALESCE(SUM(starred),0), COALESCE(SUM(later),0), COALESCE(SUM(archived),0), COALESCE(SUM(published_at >= ? AND read = 0 AND archived = 0),0) FROM items WHERE user_id = ?`,
+		time.Now().Add(-24*time.Hour).Unix(), userID).Scan(&c.All, &c.Unread, &c.Starred, &c.Later, &c.Archived, &c.Today)
 	return c
 }
 
@@ -291,13 +382,13 @@ func (s *Store) ItemsNeedingExtraction(ctx context.Context, feedID int64, limit 
 	return out, rows.Err()
 }
 
-// Cleanup deletes old, read, unstarred items.
+// Cleanup deletes old items, keeping starred, read-later and archived ones.
 func (s *Store) Cleanup(ctx context.Context, retentionDays int) (int64, error) {
 	if retentionDays <= 0 {
 		return 0, nil
 	}
 	cutoff := time.Now().AddDate(0, 0, -retentionDays).Unix()
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM items WHERE starred = 0 AND later = 0 AND published_at < ? AND fetched_at < ?`, cutoff, cutoff)
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM items WHERE starred = 0 AND later = 0 AND archived = 0 AND published_at < ? AND fetched_at < ?`, cutoff, cutoff)
 	if err != nil {
 		return 0, err
 	}

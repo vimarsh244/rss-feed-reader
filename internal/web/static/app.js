@@ -114,11 +114,19 @@
       <div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close>${icon("x")}</button></div>
       <div class="modal-tabs"></div><div class="modal-body"></div><div class="modal-foot"></div></div></div>`);
     const m = { el: bd, body: $(".modal-body", bd), foot: $(".modal-foot", bd) };
-    m.close = () => { bd.remove(); document.removeEventListener("keydown", onKey, true); onClose && onClose(); };
+    let closed = false;
+    // fromHistory: the back button closed it (its history entry is already gone).
+    m.close = (fromHistory) => {
+      if (closed) return; closed = true;
+      bd.remove(); document.removeEventListener("keydown", onKey, true);
+      if (fromHistory !== true) dropOverlay(ov);
+      onClose && onClose();
+    };
+    const ov = pushOverlay(() => m.close(true));
     const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); m.close(); } };
     document.addEventListener("keydown", onKey, true);
     bd.addEventListener("mousedown", (e) => { if (e.target === bd) m.close(); });
-    $("[data-close]", bd).onclick = m.close;
+    $("[data-close]", bd).onclick = () => m.close();
     if (typeof body === "string") m.body.innerHTML = body; else if (body) m.body.appendChild(body);
     m.setActions = (acts) => {
       m.foot.innerHTML = "";
@@ -168,6 +176,68 @@
       if (extra) actions.push({ label: extra.label, busy: false, run: () => { done = true; resolve(extra.value); } });
       actions.push({ label: ok, primary: !danger, danger, busy: false, run: () => { done = true; resolve(true); } });
       modal({ title, body: `<p class="muted" style="margin:0">${text}</p>`, actions, onClose: () => { if (!done) resolve(false); } });
+    });
+  }
+
+  // ------------------------------------------------------------------ history
+  // In-app navigation goes through the browser history so the phone's back
+  // button closes the open article, menu or dialog instead of leaving the app.
+  // History writes are queued because history.back() is asynchronous.
+  let histQ = Promise.resolve(), ignorePops = 0;
+  const overlays = [];
+  function hist(fn) { histQ = histQ.then(fn, fn); return histQ; }
+  function backAndWait(silent) {
+    return new Promise((res) => {
+      if (silent) ignorePops++;
+      const done = () => { clearTimeout(t); removeEventListener("popstate", done); res(); };
+      const t = setTimeout(() => { removeEventListener("popstate", done); if (silent && ignorePops > 0) ignorePops--; res(); }, 700);
+      addEventListener("popstate", done);
+      history.back();
+    });
+  }
+  function pushOverlay(close) {
+    const o = { close };
+    overlays.push(o);
+    hist(() => history.pushState({ ...(history.state || {}), overlay: true }, "", location.href));
+    return o;
+  }
+  // The UI closed an overlay itself: drop its history entry too.
+  function dropOverlay(o) {
+    const i = overlays.indexOf(o);
+    if (i < 0) return;
+    overlays.splice(i, 1);
+    hist(() => (history.state && history.state.overlay ? backAndWait(true) : null));
+  }
+  function onPopState() {
+    if (ignorePops > 0) { ignorePops--; return; }
+    if (overlays.length) { overlays.pop().close(); return; }
+    routeFromURL();
+  }
+  const viewKey = () => JSON.stringify([S.view.type, String(S.view.id), S.q]);
+  function routeFromURL() {
+    closePopover();
+    const before = viewKey();
+    const item = readURL();
+    if (viewKey() !== before) {
+      renderNav(); loadItems();
+      $("#searchbar").hidden = !S.q; $("#searchInput").value = S.q;
+    }
+    if (item) {
+      if (!S.current || S.current.id !== item || $("#reader").classList.contains("empty")) select(item, { push: false });
+      else { S.selectedId = item; if (isNarrow()) showPane("reader"); }
+    } else {
+      S.selectedId = null;
+      $$(".item.selected").forEach((x) => x.classList.remove("selected"));
+      if (isNarrow()) showPane("list");
+    }
+  }
+  // Leave the article (back arrow, swipe from the edge, Esc on phones).
+  function closeReader() {
+    hist(() => {
+      if (history.state && history.state.item) return backAndWait(false);
+      S.selectedId = null; showPane("list");
+      const p = new URLSearchParams(location.search); p.delete("item");
+      history.replaceState({}, "", location.pathname + (p.toString() ? "?" + p : ""));
     });
   }
 
@@ -239,6 +309,7 @@
       ["today", "Today", "sun", c.today],
       ["starred", "Starred", "star", c.starred],
       ["later", "Read later", "bookmark", c.later],
+      ["archive", "Archive", "archive", 0],
     ];
     let out = `<div class="nav-smart">`;
     for (const [id, name, ic, n] of smart) {
@@ -293,8 +364,8 @@
         if (e.metaKey || e.ctrlKey) return;
         e.preventDefault();
         const [type, id] = a.dataset.nav.split(":");
-        setView({ type, id: type === "smart" ? id : +id });
         closeSidebar();
+        setView({ type, id: type === "smart" ? id : +id });
       }
     });
     nav.addEventListener("contextmenu", (e) => {
@@ -355,8 +426,15 @@
     api("PATCH", `/api/folders/${id}`, { collapsed: f.collapsed }).catch(fail);
   }
 
-  function openSidebar() { $("#app").classList.add("sb-open"); }
-  function closeSidebar() { $("#app").classList.remove("sb-open"); }
+  let sbOverlay = null;
+  function openSidebar() {
+    $("#app").classList.add("sb-open");
+    if (isNarrow() && !sbOverlay) sbOverlay = pushOverlay(() => { sbOverlay = null; $("#app").classList.remove("sb-open"); });
+  }
+  function closeSidebar() {
+    $("#app").classList.remove("sb-open");
+    if (sbOverlay) { const o = sbOverlay; sbOverlay = null; dropOverlay(o); }
+  }
 
   // ------------------------------------------------------------------ views
   function viewTitle() {
@@ -364,7 +442,7 @@
     if (S.q) return `Search: “${S.q}”`;
     if (v.type === "feed") return feedTitle(feedById(v.id)) || "Feed";
     if (v.type === "folder") return folderById(v.id)?.name || "Folder";
-    return { all: "All articles", unread: "Unread", today: "Today", starred: "Starred", later: "Read later" }[v.id] || "All articles";
+    return { all: "All articles", unread: "Unread", today: "Today", starred: "Starred", later: "Read later", archive: "Archive" }[v.id] || "All articles";
   }
   function viewSub() {
     const v = S.view, c = S.counts;
@@ -372,20 +450,27 @@
     if (v.type === "folder") return `${folderTree().unreadOf(v.id)} unread · ${folderPath(v.id)}`;
     if (v.id === "starred") return `${c.starred || 0} starred`;
     if (v.id === "later") return `${c.later || 0} saved`;
+    if (v.id === "archive") return `${c.archived || 0} archived`;
     if (v.id === "today") return `${c.today || 0} unread in the last 24 hours`;
     return `${c.unread || 0} unread`;
   }
 
   function syncURL(replace) {
-    const p = new URLSearchParams();
-    const v = S.view;
-    if (v.type === "feed") p.set("feed", v.id);
-    else if (v.type === "folder") p.set("folder", v.id);
-    else if (v.id !== "all") p.set("view", v.id);
-    if (S.q) p.set("q", S.q);
-    if (S.selectedId) p.set("item", S.selectedId);
-    const url = location.pathname + (p.toString() ? "?" + p : "");
-    if (url !== location.pathname + location.search) history[replace ? "replaceState" : "pushState"]({}, "", url);
+    hist(() => {
+      const p = new URLSearchParams();
+      const v = S.view;
+      if (v.type === "feed") p.set("feed", v.id);
+      else if (v.type === "folder") p.set("folder", v.id);
+      else if (v.id !== "all") p.set("view", v.id);
+      if (S.q) p.set("q", S.q);
+      if (S.selectedId) p.set("item", S.selectedId);
+      const url = location.pathname + (p.toString() ? "?" + p : "");
+      if (url === location.pathname + location.search) return;
+      // `item` marks an entry pushed when an article was opened, so leaving
+      // the article can simply go back.
+      if (replace) history.replaceState({ ...(history.state || {}), item: !!(S.selectedId && history.state && history.state.item) }, "", url);
+      else history.pushState({ item: !!S.selectedId }, "", url);
+    });
   }
   function readURL() {
     const p = new URLSearchParams(location.search);
@@ -411,7 +496,7 @@
   function renderFilterbar() {
     $$("[data-filter]").forEach((b) => b.classList.toggle("on", (b.dataset.filter === "unread") === S.unreadOnly));
     $$("[data-layout]").forEach((b) => b.classList.toggle("on", b.dataset.layout === S.layout));
-    const noFilter = S.view.type === "smart" && (S.view.id === "starred" || S.view.id === "later");
+    const noFilter = S.view.type === "smart" && ["starred", "later", "archive"].includes(S.view.id);
     $("#filterbar .seg[role=tablist]").style.visibility = noFilter ? "hidden" : "";
   }
 
@@ -464,6 +549,10 @@
     const v = S.view;
     if (S.q) return `<div class="empty-state">${icon("search")}<h3>No matches</h3><p>Nothing matches “${esc(S.q)}”.</p></div>`;
     if (v.id === "starred") return `<div class="empty-state">${icon("star")}<h3>No starred articles</h3><p>Press <kbd>s</kbd> on an article to keep it here forever.</p></div>`;
+    if (v.id === "archive") {
+      const dir = S.prefs.swipe_right === "archive" ? "Swipe an article right" : S.prefs.swipe_left === "archive" ? "Swipe an article left" : "";
+      return `<div class="empty-state">${icon("archive")}<h3>Nothing archived yet</h3><p>${dir ? dir + " or press" : "Press"} <kbd>e</kbd> to clear it out of your feeds. Archived articles are kept here and still turn up in search.</p></div>`;
+    }
     if (v.id === "later") return `<div class="empty-state">${icon("bookmark")}<h3>Your reading list is empty</h3><p>Press <kbd>b</kbd> on any article, or <kbd>Shift</kbd>+<kbd>L</kbd> to save a link from anywhere on the web.</p></div>`;
     if (!S.feeds.filter((f) => f.kind !== "saved").length) return `<div class="empty-state">${icon("rss")}<h3>Welcome!</h3><p>Add your first subscription to get started.</p><p><button class="btn primary" data-action="add">${icon("plus")}Add a subscription</button></p></div>`;
     if (S.unreadOnly) return `<div class="empty-state">${icon("check-check")}<h3>All caught up</h3><p>No unread articles here. <a href="#" data-action="show-all">Show read articles</a></p></div>`;
@@ -505,6 +594,7 @@
       <div class="card-actions">
         <button class="icon-btn ${it.starred ? "on" : ""}" data-card="star" title="Star">${icon("star")}</button>
         <button class="icon-btn ${it.later ? "on" : ""}" data-card="later" title="Read later">${icon("bookmark")}</button>
+        <button class="icon-btn ${it.archived ? "on" : ""}" data-card="archive" title="${it.archived ? "Unarchive" : "Archive"}">${icon("archive")}</button>
         ${meta.pdf ? `<a class="icon-btn" href="${esc(meta.pdf)}" target="_blank" rel="noopener" title="PDF">${icon("file-text")}</a>` : ""}
         ${meta.alphaxiv ? `<a class="icon-btn" href="${esc(meta.alphaxiv)}" target="_blank" rel="noopener" title="Discuss on alphaXiv">${icon("message")}</a>` : ""}
         ${it.url ? `<a class="icon-btn" href="${esc(it.url)}" target="_blank" rel="noopener" title="Open original">${icon("external")}</a>` : ""}
@@ -553,9 +643,9 @@
 
   function applyCounts(counts, deltas = []) {
     if (counts) S.counts = counts;
-    for (const { id, delta } of deltas) {
+    for (const { id, feed_id, delta } of deltas) {
       const it = S.items.find((x) => x.id === id) || (S.current && S.current.id === id ? S.current : null);
-      const f = it && feedById(it.feed_id);
+      const f = feedById(feed_id || (it && it.feed_id));
       if (f) f.unread = Math.max(0, f.unread + delta);
     }
     renderNav();
@@ -572,26 +662,105 @@
     try { const d = await api("POST", `/api/items/${it.id}/read`, { read }); applyCounts(d.counts, [{ id: it.id, delta: read ? -1 : 1 }]); }
     catch (e) { fail(e); }
   }
-  async function toggleStar(it) {
+  // Does the item still belong in the list being shown?
+  function belongs(it) {
+    if (S.q) return true;
+    const v = S.view;
+    if (v.type === "smart" && v.id === "starred") return it.starred;
+    if (v.type === "smart" && v.id === "later") return it.later;
+    if (v.type === "smart" && v.id === "archive") return it.archived;
+    return !it.archived;
+  }
+  const flagsOf = (it) => ({ read: !!it.read, starred: !!it.starred, later: !!it.later, archived: !!it.archived });
+  function patchItem(id, patch) {
+    for (const x of [S.items.find((y) => y.id === id), S.current && S.current.id === id ? S.current : null]) if (x) Object.assign(x, patch);
+  }
+  // Take an item out of the list (animated). Returns its old index, for Undo.
+  function dropFromList(id) {
+    const idx = S.items.findIndex((x) => x.id === id);
+    if (idx < 0) return null;
+    S.items.splice(idx, 1);
+    const el = $(`.item[data-id="${id}"]`);
+    if (el) {
+      el.style.height = el.offsetHeight + "px";
+      el.classList.add("leaving");
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.height = "0px"; }));
+      setTimeout(() => el.remove(), 260);
+    }
+    if (!S.items.length) setTimeout(() => { if (!S.items.length) $("#items").innerHTML = emptyState(); }, 270);
+    if (S.selectedId === id) {
+      if (isNarrow()) closeReader();
+      else if (S.items[idx] || S.items[idx - 1]) select((S.items[idx] || S.items[idx - 1]).id, { push: false });
+    }
+    return idx;
+  }
+  function putBack(it, idx) {
+    const li = S.items.find((x) => x.id === it.id);
+    if (li) { updateItemEl(li); return; }
+    const list = $("#items");
+    if (!S.items.length) list.innerHTML = "";
+    idx = Math.min(idx, S.items.length);
+    S.items.splice(idx, 0, it);
+    const next = S.items[idx + 1] && $(`.item[data-id="${S.items[idx + 1].id}"]:not(.leaving)`);
+    const el = itemEl(it);
+    next ? list.insertBefore(el, next) : list.appendChild(el);
+  }
+  // After a change, either refresh the item's row or take it out of the list.
+  function settle(id) {
+    const li = S.items.find((x) => x.id === id);
+    renderReaderBar();
+    if (!li) return null;
+    if (!belongs(li)) return dropFromList(id);
+    updateItemEl(li);
+    return null;
+  }
+  // Apply a change optimistically, call the API, and offer Undo.
+  async function changeItem(it, patch, path, body, msg) {
     if (!it) return;
-    const v = !it.starred;
-    it.starred = v;
-    const li = S.items.find((x) => x.id === it.id); if (li) li.starred = v;
-    if (S.current && S.current.id === it.id) S.current.starred = v;
-    updateItemEl(li || it); renderReaderBar();
-    try { const d = await api("POST", `/api/items/${it.id}/star`, { starred: v }); applyCounts(d.counts); toast(v ? "Starred" : "Unstarred"); }
+    const before = flagsOf(it);
+    const listCopy = S.items.find((x) => x.id === it.id) || it;
+    Object.assign(it, patch); patchItem(it.id, patch);
+    const idx = settle(it.id);
+    const delta = before.read === !!it.read ? 0 : it.read ? -1 : 1;
+    try {
+      const d = await api("POST", `/api/items/${it.id}/${path}`, body);
+      applyCounts(d.counts, delta ? [{ id: it.id, feed_id: it.feed_id, delta }] : []);
+      if (msg) toast(msg, { action: "Undo", onAction: () => restoreItem(listCopy, before, idx) });
+    } catch (e) { fail(e); patchItem(it.id, before); if (idx != null) putBack(listCopy, idx); else settle(it.id); }
+  }
+  async function restoreItem(it, flags, idx) {
+    const delta = flags.read === !!it.read ? 0 : flags.read ? -1 : 1;
+    Object.assign(it, flags); patchItem(it.id, flags);
+    if (idx != null && belongs(it)) putBack(it, idx); else settle(it.id);
+    renderReaderBar();
+    try { const d = await api("POST", `/api/items/${it.id}/restore`, flags); applyCounts(d.counts, delta ? [{ id: it.id, feed_id: it.feed_id, delta }] : []); }
     catch (e) { fail(e); }
   }
-  async function toggleLater(it) {
+  function toggleStar(it) {
+    if (!it) return;
+    const v = !it.starred;
+    return changeItem(it, { starred: v }, "star", { starred: v }, v ? "Starred" : "Unstarred");
+  }
+  function toggleLater(it) {
     if (!it) return;
     const v = !it.later;
-    it.later = v;
-    const li = S.items.find((x) => x.id === it.id); if (li) li.later = v;
-    if (S.current && S.current.id === it.id) S.current.later = v;
-    updateItemEl(li || it); renderReaderBar();
+    return changeItem(it, v ? { later: true, archived: false } : { later: false }, "later", { later: v }, v ? "Saved to Read later" : "Removed from Read later");
+  }
+  function toggleArchive(it) {
+    if (!it) return;
+    const v = !it.archived;
+    return changeItem(it, v ? { archived: true, read: true, later: false } : { archived: false }, "archive", { archived: v }, v ? "Archived" : "Moved back to your feeds");
+  }
+
+  async function archiveAll(readOnly, older = 0) {
+    const v = S.view;
+    if (!readOnly && !(await confirmDialog("Archive everything here?", `Every article in <b>${esc(viewTitle())}</b>${older ? " older than " + (older >= 604800 ? "a week" : "a day") : ""} moves to the Archive and is marked as read. Starred articles stay starred.`, { ok: "Archive" }))) return;
     try {
-      const d = await api("POST", `/api/items/${it.id}/later`, { later: v }); applyCounts(d.counts);
-      toast(v ? "Saved to Read later" : "Removed from Read later", v ? {} : { action: "Undo", onAction: () => toggleLater(it) });
+      const d = await api("POST", "/api/archive-all", { view: v.type === "smart" ? v.id : "", feed_id: v.type === "feed" ? v.id : 0, folder_id: v.type === "folder" ? v.id : 0, q: S.q, read_only: readOnly, older_than: older });
+      await refreshCounts();
+      loadItems();
+      toast(`Archived ${d.archived} article${d.archived === 1 ? "" : "s"}`);
+      if (S.current) { const fresh = await api("GET", `/api/items/${S.current.id}`); Object.assign(S.current, flagsOf(fresh)); renderReaderBar(); }
     } catch (e) { fail(e); }
   }
 
@@ -612,6 +781,12 @@
       { label: "Everything", icon: "check-check", run: () => run(0) },
       { label: "Older than a day", icon: "check", run: () => run(86400) },
       { label: "Older than a week", icon: "check", run: () => run(86400 * 7) },
+      ...(S.view.id === "archive" && S.view.type === "smart" ? [] : [
+        { header: `Archive · ${scope}` },
+        { label: "Articles I've read", icon: "archive", run: () => archiveAll(true) },
+        { label: "Older than a week", icon: "archive", run: () => archiveAll(false, 86400 * 7) },
+        { label: "Everything", icon: "archive", run: () => archiveAll(false) },
+      ]),
     ]);
   }
 
@@ -648,19 +823,22 @@
   }
 
   // ------------------------------------------------------------------ reader
-  function select(id, { open = true } = {}) {
+  // push: add a history entry (only when going from the list to an article,
+  // so the back button returns to the list; stepping j/k replaces it).
+  function select(id, { open = true, push } = {}) {
+    if (push === undefined) push = !S.selectedId || (isNarrow() && $("#app").dataset.pane !== "reader");
     S.selectedId = id;
     $$(".item.selected").forEach((x) => x.classList.remove("selected"));
     const el = $(`.item[data-id="${id}"]`);
     if (el) { el.classList.add("selected"); el.scrollIntoView({ block: "nearest" }); }
-    if (open) openItem(id);
+    if (open) openItem(id, { push });
   }
 
   let openSeq = 0;
-  async function openItem(id) {
+  async function openItem(id, { push = false } = {}) {
     const seq = ++openSeq;
     S.selectedId = id;
-    syncURL(true);
+    syncURL(!push);
     if (isNarrow()) showPane("reader");
     const rd = $("#reader");
     rd.classList.remove("empty");
@@ -695,6 +873,7 @@
       <button class="icon-btn ${it.starred ? "on" : ""}" data-action="star" title="Star (s)">${icon("star")}</button>
       <button class="icon-btn ${it.later ? "on" : ""}" data-action="later" title="Read later (b)">${icon("bookmark")}</button>
       <button class="icon-btn" data-action="toggle-read" title="${it.read ? "Mark unread" : "Mark read"} (m)">${icon(it.read ? "circle" : "dot")}</button>
+      <button class="icon-btn ${it.archived ? "on" : ""}" data-action="archive" title="${it.archived ? "Unarchive" : "Archive"} (e)">${icon("archive")}</button>
       <span class="grow"></span>
       ${it.url ? `<a class="icon-btn" href="${esc(it.url)}" target="_blank" rel="noopener" title="Open original (v)">${icon("external")}</a>` : ""}
       <button class="icon-btn" data-action="item-menu" title="More">${icon("more")}</button>`;
@@ -809,6 +988,7 @@
       { label: it.read ? "Mark as unread" : "Mark as read", icon: "check", kbd: "m", run: () => setRead(it, !it.read) },
       { label: it.starred ? "Unstar" : "Star", icon: "star", kbd: "s", run: () => toggleStar(it) },
       { label: it.later ? "Remove from Read later" : "Read later", icon: "bookmark", kbd: "b", run: () => toggleLater(it) },
+      { label: it.archived ? "Move back to feeds" : "Archive", icon: it.archived ? "inbox" : "archive", kbd: "e", run: () => toggleArchive(it) },
       "-",
     ];
     if (it.url) {
@@ -1139,12 +1319,26 @@
       { label: "Cards", icon: "cards", checked: S.layout === "cards", kbd: "2", run: () => setLayout("cards") },
       { label: "Magazine", icon: "grid", checked: S.layout === "magazine", kbd: "3", run: () => setLayout("magazine") },
       { header: "Reading" },
+      { label: "Swipe actions…", icon: "sliders", run: swipeSettings },
       { label: "Mark read when opened", checked: !!S.prefs.mark_read_on_open, run: () => savePrefs({ mark_read_on_open: !S.prefs.mark_read_on_open }) },
       { label: "Mark read on scroll", checked: !!S.prefs.mark_read_on_scroll, run: () => { savePrefs({ mark_read_on_scroll: !S.prefs.mark_read_on_scroll }); observeItems(); } },
       { label: "Larger text", icon: "type", run: () => { savePrefs({ font_size: Math.min(28, (S.prefs.font_size || 18) + 1) }); renderReader(); } },
       { label: "Smaller text", icon: "type", run: () => { savePrefs({ font_size: Math.max(13, (S.prefs.font_size || 18) - 1) }); renderReader(); } },
       { label: `Font: ${({ serif: "Serif", sans: "Sans", mono: "Mono" })[S.prefs.font_family || "serif"]} → switch`, icon: "type", run: () => { const order = ["serif", "sans", "mono"]; savePrefs({ font_family: order[(order.indexOf(S.prefs.font_family || "serif") + 1) % 3] }); renderReader(); } },
     ]);
+  }
+
+  const SWIPE_CHOICES = [["later", "Read later"], ["archive", "Archive"], ["read", "Mark read / unread"], ["star", "Star"], ["none", "Nothing"]];
+  function swipeSettings() {
+    const sel = (name, cur) => `<select name="${name}">${SWIPE_CHOICES.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    modal({
+      title: "Swipe actions",
+      body: `<p class="hint" style="margin:0">Swipe an article sideways in the list (on touch screens) to act on it without opening it.</p>
+        <label>Swipe left ←${sel("swipe_left", S.prefs.swipe_left || "later")}</label>
+        <label>Swipe right →${sel("swipe_right", S.prefs.swipe_right || "archive")}</label>`,
+      actions: [{ label: "Cancel", ghost: true, busy: false, run: () => {} },
+        { label: "Save", primary: true, run: async (m) => { await savePrefs({ swipe_left: $("[name=swipe_left]", m.body).value, swipe_right: $("[name=swipe_right]", m.body).value }); toast("Swipe actions saved"); } }],
+    });
   }
 
   function openSearch() {
@@ -1163,10 +1357,10 @@
     modal({ title: "Keyboard shortcuts", wide: true, body: `<div class="shortcuts">
       <h4>Navigation</h4>
       ${k("j", "Next article")}${k("k", "Previous article")}${k("Space", "Scroll article / next")}${k("Esc", "Back / close")}
-      ${k("g a", "All articles")}${k("g t", "Today")}${k("g s", "Starred")}${k("g l", "Read later")}
+      ${k("g a", "All articles")}${k("g t", "Today")}${k("g s", "Starred")}${k("g l", "Read later")}${k("g e", "Archive")}
       ${k("/", "Search")}${k("u", "Toggle unread only")}
       <h4>Article</h4>
-      ${k("m", "Toggle read")}${k("s", "Star")}${k("b", "Read later")}${k("v", "Open original")}
+      ${k("m", "Toggle read")}${k("s", "Star")}${k("b", "Read later")}${k("e", "Archive")}${k("v", "Open original")}
       ${k("f", "Full article / feed content")}${k("c", "Load comments")}
       <h4>General</h4>
       ${k("a", "Add subscription")}${k("Shift L", "Save a link")}${k("r", "Refresh")}${k("Shift A", "Mark all read")}
@@ -1185,8 +1379,8 @@
         add: () => addModal(), "save-link": saveLinkModal, "new-folder": () => folderDialog(null, S.view.type === "folder" ? S.view.id : 0),
         "cycle-theme": cycleTheme, help: helpModal, "open-sidebar": openSidebar, "close-sidebar": closeSidebar,
         search: openSearch, "close-search": closeSearch, refresh: refreshAll, "mark-all": () => markAll(a), "list-menu": () => listMenu(a),
-        back: () => { showPane("list"); S.selectedId = null; syncURL(true); }, prev: () => step(-1), next: () => step(1),
-        star: () => toggleStar(it), later: () => toggleLater(it), "toggle-read": () => setRead(it, !it.read),
+        back: closeReader, prev: () => step(-1), next: () => step(1),
+        star: () => toggleStar(it), later: () => toggleLater(it), archive: () => toggleArchive(it), "toggle-read": () => setRead(it, !it.read),
         "item-menu": () => itemMenu(a), full: () => (it.full_content ? (S.mode = "full", renderReader()) : fetchFull()),
         comments: loadComments, "show-all": () => { S.unreadOnly = false; loadItems(); },
         "via-menu": () => openPopover(a, [
@@ -1205,7 +1399,8 @@
       const el = e.target.closest(".item");
       if (!el) return;
       const it = S.items.find((x) => x.id === +el.dataset.id);
-      if (card) { e.stopPropagation(); card.dataset.card === "star" ? toggleStar(it) : toggleLater(it); return; }
+      if (card) { e.stopPropagation(); ({ star: toggleStar, later: toggleLater, archive: toggleArchive })[card.dataset.card](it); return; }
+      if (Date.now() - lastSwipe < 450) return;
       if (e.target.closest("a")) return;
       select(+el.dataset.id);
     });
@@ -1229,7 +1424,8 @@
     $$("[data-layout]").forEach((b) => b.addEventListener("click", () => setLayout(b.dataset.layout)));
     $("#searchInput").addEventListener("input", debounce((e) => { S.q = e.target.value.trim(); loadItems(); syncURL(true); }, 280));
     $("#searchInput").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeSearch(); e.target.blur(); } if (e.key === "Enter") e.target.blur(); });
-    addEventListener("popstate", () => { const item = readURL(); renderNav(); loadItems(); if (item) openItem(item); else showPane("list"); });
+    addEventListener("popstate", onPopState);
+    bindSwipe();
 
     // swipe right on reader (mobile) to go back
     let sx = null, sy = null;
@@ -1238,7 +1434,7 @@
     rp.addEventListener("touchend", (e) => {
       if (sx === null) return;
       const dx = e.changedTouches[0].clientX - sx, dy = Math.abs(e.changedTouches[0].clientY - sy);
-      if (sx < 40 && dx > 80 && dy < 60 && isNarrow()) showPane("list");
+      if (sx < 40 && dx > 80 && dy < 60 && isNarrow()) closeReader();
       sx = null;
     }, { passive: true });
 
@@ -1250,7 +1446,7 @@
       const it = S.current;
       if (gPending) {
         gPending = false;
-        const map = { a: "all", t: "today", s: "starred", l: "later", u: "unread" };
+        const map = { a: "all", t: "today", s: "starred", l: "later", u: "unread", e: "archive" };
         if (map[e.key]) { setView({ type: "smart", id: map[e.key] }); e.preventDefault(); }
         return;
       }
@@ -1266,6 +1462,7 @@
           break;
         case "s": toggleStar(it); break;
         case "b": toggleLater(it); break;
+        case "e": toggleArchive(it); break;
         case "m": it && setRead(it, !it.read); break;
         case "v": case "o": if (it && it.url) window.open(it.url, "_blank", "noopener"); break;
         case "Enter": if (!it && S.items.length) select(S.items[0].id); break;
@@ -1286,7 +1483,7 @@
         case "g": gPending = true; setTimeout(() => (gPending = false), 1200); break;
         case "Escape":
           closePopover();
-          if (isNarrow() && $("#app").dataset.pane === "reader") showPane("list");
+          if (isNarrow() && $("#app").dataset.pane === "reader") closeReader();
           else if (!$("#searchbar").hidden) closeSearch();
           closeSidebar();
           break;
@@ -1294,6 +1491,79 @@
       }
       e.preventDefault();
     });
+  }
+
+  // ------------------------------------------------------------------ swipe (touch)
+  // Swiping an article sideways runs the action chosen in the swipe settings
+  // (default: left = Read later, right = Archive).
+  let lastSwipe = 0;
+  const SWIPE = {
+    later: (it) => [it.later ? "Remove" : "Read later", "bookmark"],
+    archive: (it) => [it.archived ? "Unarchive" : "Archive", it.archived ? "inbox" : "archive"],
+    read: (it) => [it.read ? "Unread" : "Read", it.read ? "dot" : "check"],
+    star: (it) => [it.starred ? "Unstar" : "Star", "star"],
+  };
+  const runSwipe = (action, it) => ({ later: toggleLater, archive: toggleArchive, star: toggleStar, read: (x) => setRead(x, !x.read) })[action](it);
+  function bindSwipe() {
+    const list = $("#items");
+    let st = null;
+    list.addEventListener("touchstart", (e) => {
+      st = null;
+      const el = e.touches.length === 1 && e.target.closest(".item");
+      if (!el || e.target.closest("a, button")) return;
+      st = { el, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false };
+    }, { passive: true });
+    list.addEventListener("touchmove", (e) => {
+      if (!st) return;
+      const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+      if (!st.on) {
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+        if (Math.abs(dx) < Math.abs(dy) * 1.5) { st = null; return; } // vertical: let it scroll
+        st.it = S.items.find((x) => x.id === +st.el.dataset.id);
+        if (!st.it) { st = null; return; }
+        st.on = true;
+        const u = document.createElement("div");
+        u.className = "swipe-under";
+        Object.assign(u.style, { top: st.el.offsetTop + "px", left: st.el.offsetLeft + "px", width: st.el.offsetWidth + "px", height: st.el.offsetHeight + "px" });
+        st.el.before(u);
+        st.under = u;
+        st.el.classList.add("swiping");
+      }
+      e.preventDefault();
+      const action = (dx < 0 ? S.prefs.swipe_left : S.prefs.swipe_right) || "none";
+      const usable = !!SWIPE[action];
+      const w = st.el.offsetWidth, threshold = Math.min(110, w * 0.3);
+      st.el.style.transform = `translateX(${usable ? dx : dx * 0.15}px)`;
+      const key = action + (dx < 0 ? "L" : "R");
+      if (key !== st.key) {
+        st.key = key;
+        st.under.className = `swipe-under ${dx < 0 ? "from-right" : "from-left"} act-${action}`;
+        if (usable) { const [label, ic] = SWIPE[action](st.it); st.under.innerHTML = `<span class="sw">${icon(ic)}<b>${label}</b></span>`; }
+        else st.under.innerHTML = "";
+      }
+      const armed = usable && Math.abs(dx) > threshold;
+      if (armed !== st.armed) { st.armed = armed; st.under.classList.toggle("armed", armed); if (armed && navigator.vibrate) navigator.vibrate(8); }
+      st.dx = dx; st.action = action;
+    }, { passive: false });
+    const end = (e) => {
+      const s = st; st = null;
+      if (!s || !s.on) return;
+      lastSwipe = Date.now();
+      const { el, under, it, action, dx } = s;
+      const go = s.armed && e.type === "touchend";
+      const after = { ...it, ...({ later: { later: !it.later }, archive: { archived: !it.archived }, star: { starred: !it.starred }, read: {} })[action] || {} };
+      const leaves = go && !belongs(after);
+      el.style.transition = "transform .2s var(--ease)";
+      el.style.transform = leaves ? `translateX(${dx < 0 ? -110 : 110}%)` : "";
+      setTimeout(() => {
+        under.remove();
+        el.classList.remove("swiping");
+        el.style.transition = ""; if (!leaves) el.style.transform = "";
+        if (go) runSwipe(action, it);
+      }, 200);
+    };
+    list.addEventListener("touchend", end);
+    list.addEventListener("touchcancel", end);
   }
 
   // periodic background refresh of counts
@@ -1326,7 +1596,7 @@
     bindUI();
     setupObservers();
     await loadItems();
-    if (item) { S.selectedId = item; select(item); }
+    if (item) { S.selectedId = item; select(item, { push: false }); }
     startPolling();
   }
   init();

@@ -53,7 +53,9 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 
 **Organising**
 - **Nested folders** (any depth), drag-and-drop for feeds and folders, and "Move to…" menus on mobile.
-- Smart views: All, Today, Starred and **Read later**.
+- Smart views: All, Today, Starred, **Read later** and **Archive**.
+- **Swipe gestures** on phones: by default swipe left to save for later and swipe right to archive. Either direction can be set to Read later, Archive, Mark read/unread, Star or nothing.
+- **Archive** clears an article out of your feeds but keeps it (it's marked read, still found by search, and never deleted by retention). Undo is available, and you can bulk-archive "articles I've read" in any feed or folder.
 - **Save any link to Read later** with the button, a bookmarklet, or the phone share sheet (the app installs as a PWA with a share target).
 - Per-feed settings: rename, folder, full content, include in digest, pause, and an *exclude* regex filter.
 - Full-text search (SQLite FTS5), OPML import/export (nested folders are kept, and GitHub/HN/Apache/arXiv subscriptions round-trip).
@@ -63,7 +65,7 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 - **Light, dark and true-black OLED** themes, plus *system*, and 7 accent colours.
 - List, cards and magazine layouts. Serif, sans or mono reading font, with adjustable size and line width.
 - Mark read on open or on scroll, unread-only filter, oldest-first sorting, reading progress bar.
-- Keyboard shortcuts: `j/k`, `s` star, `b` read later, `m` read/unread, `v` original, `f` full article, `c` comments, `/` search, `g a/t/s/l` go to a view, `?` for the full list.
+- Keyboard shortcuts: `j/k`, `s` star, `b` read later, `e` archive, `m` read/unread, `v` original, `f` full article, `c` comments, `/` search, `g a/t/s/l/e` go to a view, `?` for the full list.
 
 **Email digests**
 - Daily or weekly, at a time of day and in a timezone you choose. Optionally unread items only, with a cap per feed.
@@ -122,7 +124,7 @@ go run ./cmd/feedreader        # Go 1.26+, no CGO required
 | `GITHUB_TOKEN` | – | Optional; raises the GitHub API limit from 60 to 5000 requests/hour |
 | `FETCH_INTERVAL` | `30m` | How often feeds are refreshed (GitHub without a token: at most hourly) |
 | `FETCH_WORKERS` | `4` | Parallel feed fetches |
-| `RETENTION_DAYS` | `90` | Old read articles are deleted; starred and read-later items are kept forever |
+| `RETENTION_DAYS` | `90` | Old read articles are deleted; starred, read-later and archived items are kept forever |
 | `ARCHIVE_FALLBACK` | `true` | Use archive.ph and the Wayback Machine when a page can't be fetched |
 | `USER_AGENT` | Chrome-like | User agent used to fetch articles |
 | `SECURE_COOKIES` | auto | Defaults to `true` when `BASE_URL` is https |

@@ -14,7 +14,7 @@
     </div>
   </div>
   {{if .Allowed}}
-  <form class="auth-card" method="post" action="/signup">
+  <form class="auth-card" data-auth method="post" action="/signup">
     <div class="brand"><span class="brand-mark"></span>{{.SiteName}}</div>
     <h1>{{if .First}}Create the admin account{{else}}Create your account{{end}}</h1>
     <p class="muted">Username and password — that's all it takes.</p>
@@ -40,4 +40,5 @@
   </div>
   {{end}}
 </main>
+{{template "authscript"}}
 {{end}}

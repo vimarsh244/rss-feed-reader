@@ -120,6 +120,9 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/items/{id}/star", s.apiItemStar)
 	api("POST /api/items/{id}/extract", s.apiItemExtract)
 	api("POST /api/items/{id}/later", s.apiItemLater)
+	api("POST /api/items/{id}/archive", s.apiItemArchive)
+	api("POST /api/items/{id}/restore", s.apiItemRestore)
+	api("POST /api/archive-all", s.apiArchiveAll)
 	api("POST /api/save", s.apiSaveURL)
 	api("GET /api/items/{id}/discussion", s.apiItemDiscussion)
 	api("POST /api/items/read", s.apiItemsRead)
@@ -274,6 +277,9 @@ func (s *Server) render(w http.ResponseWriter, name string, data map[string]any)
 	data["SiteName"] = s.Settings.SiteName()
 	data["Version"] = s.Version
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// Pages depend on who is signed in: never let the browser show a stale copy
+	// from its back/forward cache (e.g. the sign-in form after signing in).
+	w.Header().Set("Cache-Control", "no-store")
 	if err := s.tpl[name].ExecuteTemplate(w, "base", data); err != nil {
 		s.Log.Error("render", "tpl", name, "err", err)
 	}

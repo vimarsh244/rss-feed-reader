@@ -287,12 +287,29 @@ body.app-body { overflow: hidden; }
 .list-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 .list-foot { padding: 20px; text-align: center; color: var(--muted); font-size: 13px; }
 
-.items { padding: 6px 0; }
+.items { padding: 6px 0; position: relative; }
 .item {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; cursor: pointer;
   padding: 12px 16px 12px 22px; border-bottom: 1px solid var(--border); transition: background .12s;
 }
 .item:hover { background: var(--hover); }
+
+/* swipe actions (touch) */
+.item.swiping { background: var(--panel); z-index: 1; will-change: transform; }
+.item.swiping.selected { background: var(--panel); }
+.swipe-under { position: absolute; z-index: 0; display: flex; align-items: center; padding: 0 22px; background: var(--active); color: var(--muted); font-size: 13px; transition: background .15s, color .15s; pointer-events: none; }
+.swipe-under.from-right { justify-content: flex-end; }
+.swipe-under .sw { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; transition: transform .15s var(--ease); }
+.swipe-under .sw b { font-weight: 600; }
+.swipe-under svg { width: 22px; height: 22px; }
+.swipe-under.armed { color: #fff; }
+.swipe-under.armed .sw { transform: scale(1.08); }
+.swipe-under.armed.act-archive { background: #0f9d6b; }
+.swipe-under.armed.act-later { background: var(--accent); }
+.swipe-under.armed.act-read { background: #2563eb; }
+.swipe-under.armed.act-star { background: #d97706; }
+.layout-cards .swipe-under, .layout-magazine .swipe-under { border-radius: var(--radius-lg); }
+.item.leaving { overflow: hidden; opacity: 0; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; transition: height .22s var(--ease), padding .22s var(--ease), opacity .18s; pointer-events: none; }
 .item.selected { background: var(--selected); }
 .item.selected::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
 .item .meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); min-width: 0; grid-column: 1 / -1; }
