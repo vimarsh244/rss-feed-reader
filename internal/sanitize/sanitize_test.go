@@ -61,3 +61,22 @@ func TestMathMLNoMutationXSS(t *testing.T) {
 		}
 	}
 }
+
+func TestDataImagesOnlyInImg(t *testing.T) {
+	svg := "data:image/svg+xml;base64,PHN2Zy8+"
+	if out := HTML(`<img src="`+svg+`">`, "https://x.org/"); !strings.Contains(out, `src="`+svg+`"`) {
+		t.Errorf("data image dropped: %s", out)
+	}
+	for _, in := range []string{
+		`<a href="` + svg + `">x</a>`,
+		`<video poster="` + svg + `"></video>`,
+		`<iframe src="` + svg + `"></iframe>`,
+		`<img src="data:text/html;base64,PHN2Zy8+">`,
+		`<img src="data:image/svg+xml,<svg onload=alert(1)>">`,
+		`<img src="data:image/svg+xml;base64,` + strings.Repeat("A", MaxDataImage) + `">`,
+	} {
+		if out := HTML(in, "https://x.org/"); strings.Contains(out, "data:") {
+			t.Errorf("%s\n  kept: %s", in, out)
+		}
+	}
+}

@@ -219,6 +219,11 @@ CREATE TABLE shares (
 );
 CREATE INDEX shares_user ON shares(user_id);
 `,
+	// 8: arXiv papers again, now that vector figures (SVG plots, TikZ
+	// diagrams) and LaTeX text boxes are kept.
+	`UPDATE items SET full_content = '', extract_source = '', extract_error = ''
+WHERE full_content != '' AND (CASE WHEN json_valid(meta) THEN json_extract(meta, '$.type') END = 'paper'
+	OR url LIKE 'https://arxiv.org/abs/%' OR url LIKE 'https://arxiv.org/pdf/%' OR url LIKE 'https://www.arxiv.org/abs/%');`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

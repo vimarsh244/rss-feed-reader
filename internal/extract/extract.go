@@ -93,6 +93,9 @@ func (e *Extractor) ExtractVia(ctx context.Context, pageURL, via string) (*Resul
 }
 
 func unsupported(u string) string {
+	if arxivHTMLFor(u) != "" {
+		return "" // its HTML version is tried first
+	}
 	lu := strings.ToLower(u)
 	switch {
 	case strings.HasSuffix(lu, ".pdf"):
@@ -161,6 +164,15 @@ func looksBlocked(text string) bool {
 }
 
 func (e *Extractor) direct(ctx context.Context, pageURL string) (*Result, error) {
+	// A link to an arXiv abstract or PDF (from Hacker News, a blog, "Save
+	// link"…): read the paper's HTML version when it has one.
+	if h := arxivHTMLFor(pageURL); h != "" {
+		if resp, body, err := e.get(ctx, h); err == nil && isArxivHTML(resp.Request.URL) {
+			if r, err := arxivPaper(body, resp.Request.URL, e.paperImages(ctx)); err == nil {
+				return r, nil
+			}
+		}
+	}
 	resp, body, err := e.get(ctx, pageURL)
 	if err != nil {
 		return nil, err
@@ -170,11 +182,32 @@ func (e *Extractor) direct(ctx context.Context, pageURL string) (*Result, error)
 		return nil, fmt.Errorf("unsupported content type %q", ct)
 	}
 	if isArxivHTML(resp.Request.URL) {
-		if r, err := arxivPaper(body, resp.Request.URL); err == nil {
+		if r, err := arxivPaper(body, resp.Request.URL, e.paperImages(ctx)); err == nil {
 			return r, nil
 		}
 	}
 	return e.parse(body, resp.Request.URL, "direct")
+}
+
+// paperImages fetches pictures used inside an arXiv paper's drawings: small
+// images from arxiv.org only.
+func (e *Extractor) paperImages(ctx context.Context) FetchImage {
+	return func(u string) ([]byte, string, bool) {
+		pu, err := url.Parse(u)
+		if err != nil || pu.Scheme != "https" || pu.Host != "arxiv.org" {
+			return nil, "", false
+		}
+		resp, body, err := e.get(ctx, u)
+		if err != nil || len(body) > 256<<10 {
+			return nil, "", false
+		}
+		typ := strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0])
+		switch typ {
+		case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml":
+			return body, typ, true
+		}
+		return nil, "", false
+	}
 }
 
 var archiveSnapshotRe = regexp.MustCompile(`^https?://archive\.(ph|today|is|li|vn|md|fo)/[A-Za-z0-9]{4,}$`)

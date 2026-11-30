@@ -672,6 +672,14 @@ details.menu summary::-webkit-details-marker { display: none; }
 .content .fig-full { flex: 1 1 100%; }
 .content .fig-row img { width: 100%; margin: 0; }
 .content figure img { display: block; margin: 0 auto; }
+/* Vector figures (plots, TikZ) are drawn for white paper: give them some in dark themes. */
+:is([data-theme="dark"], [data-theme="oled"]) .content img.vec { background: #fff; padding: 6px; }
+.content img.swatch { display: inline-block; vertical-align: -.1em; margin: 0 .15em; border-radius: 0; max-height: 1.1em; width: auto; }
+/* LaTeX text boxes (prompts, takeaways). */
+.content .tbox { border: 1px solid var(--border-strong); border-radius: 10px; padding: .9em 1.1em; margin: 0 0 1.15em; background: var(--raised); font-size: .9em; line-height: 1.6; }
+.content .tbox p { margin: 0 0 .6em; }
+.content .tbox p:last-child { margin-bottom: 0; }
+.content .tbox ul, .content .tbox ol { margin: .3em 0 .7em; }
 .content .fig-row figure { margin-bottom: .6em; }
 .content figcaption { text-align: left; line-height: 1.5; }
 .content figcaption b:first-child { color: var(--text-2); }

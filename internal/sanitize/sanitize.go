@@ -23,8 +23,9 @@ var policy = func() *bluemonday.Policy {
 	p.AllowAttrs("datetime").OnElements("time")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(language-[\w-]+|hljs[\w -]*|highlight[\w -]*)$`)).OnElements("code", "pre", "div", "span")
 	// Layout hooks set by the arXiv extractor (equations, figure rows, footnotes, references).
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(eq|eq-body|eqno|fig-row|fig-cell|fig-full|fn|refs|plain)$`)).OnElements("div", "span", "ul", "ol")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(eq|eq-body|eqno|fig-row|fig-cell|fig-full|fn|refs|plain|tbox)$`)).OnElements("div", "span", "ul", "ol")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^tab$`)).OnElements("table")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(vec|swatch)$`)).OnElements("img")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(bt|bb|c|r)( (bt|bb|c|r))*$`)).OnElements("td", "th")
 	// MathML, so formulas survive (the reader renders them with KaTeX from
 	// alttext, falling back to the browser's own MathML rendering).
@@ -43,6 +44,8 @@ var policy = func() *bluemonday.Policy {
 	p.RequireNoReferrerOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	p.AllowURLSchemes("http", "https", "mailto")
+	// data: images; postprocess removes data: URLs from anything but <img src>.
+	p.AllowURLSchemeWithCustomPolicy("data", func(u *url.URL) bool { return DataImage(u.String()) })
 	return p
 }()
 
@@ -107,6 +110,9 @@ func preprocess(raw, base string) string {
 	})
 	doc.Find("[src]").Each(func(_ int, s *goquery.Selection) {
 		v, _ := s.Attr("src")
+		if goquery.NodeName(s) == "img" && DataImage(v) {
+			return // an image carried inline, e.g. a paper's vector diagram
+		}
 		s.SetAttr("src", abs(v))
 	})
 	doc.Find("a[href]").Each(func(_ int, s *goquery.Selection) {
@@ -140,6 +146,17 @@ func postprocess(s string) string {
 	if err != nil {
 		return s
 	}
+	// data: URLs are images for <img> only: never a link, poster, frame or srcset.
+	doc.Find("*").Each(func(_ int, e *goquery.Selection) {
+		for _, a := range e.Nodes[0].Attr {
+			if a.Key == "src" && goquery.NodeName(e) == "img" {
+				continue
+			}
+			if strings.Contains(strings.ToLower(a.Val), "data:") && (a.Key == "href" || a.Key == "src" || a.Key == "srcset" || a.Key == "poster") {
+				e.RemoveAttr(a.Key)
+			}
+		}
+	})
 	// Inside <math> keep only MathML elements and text. HTML elements there
 	// (via <mtext>, or after namespace tricks) are what mutation-XSS payloads
 	// rely on, so they are flattened to their text.
@@ -182,6 +199,18 @@ func postprocess(s string) string {
 		return s
 	}
 	return h
+}
+
+// MaxDataImage caps an image carried inside the page as a data: URL.
+const MaxDataImage = 768 << 10
+
+var dataImageRe = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$`)
+
+// DataImage reports whether v is a base64 data: URL of an image small enough
+// to keep. They're allowed only as an <img> source: an image, SVG included,
+// can't run scripts or load anything else when shown that way.
+func DataImage(v string) bool {
+	return len(v) <= MaxDataImage && dataImageRe.MatchString(v)
 }
 
 var wsRe = regexp.MustCompile(`\s+`)

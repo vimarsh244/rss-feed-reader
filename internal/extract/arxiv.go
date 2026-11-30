@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -20,9 +21,24 @@ func isArxivHTML(u *url.URL) bool {
 	return u != nil && (u.Host == "arxiv.org" || u.Host == "www.arxiv.org") && strings.HasPrefix(u.Path, "/html/")
 }
 
+var arxivIDRe = regexp.MustCompile(`^/(?:abs|pdf)/(\d{4}\.\d{4,5}(?:v\d+)?)(?:\.pdf)?/?$`)
+
+// arxivHTMLFor maps an arXiv abstract or PDF link to the paper's HTML
+// rendering, or returns "".
+func arxivHTMLFor(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Host != "arxiv.org" && u.Host != "www.arxiv.org" && u.Host != "export.arxiv.org") {
+		return ""
+	}
+	if m := arxivIDRe.FindStringSubmatch(u.Path); m != nil {
+		return "https://arxiv.org/html/" + m[1]
+	}
+	return ""
+}
+
 // arxivPaper turns an arXiv HTML paper into clean article HTML. Formulas stay
 // as MathML carrying their LaTeX in alttext; the reader typesets them.
-func arxivPaper(body []byte, base *url.URL) (*Result, error) {
+func arxivPaper(body []byte, base *url.URL, fetch FetchImage) (*Result, error) {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -137,6 +153,9 @@ func arxivPaper(body []byte, base *url.URL) (*Result, error) {
 		h, _ := s.Find(".ltx_note_content").Html()
 		s.ReplaceWithHtml(`<span class="fn">` + strings.TrimSpace(h) + `</span>`)
 	})
+
+	objectFigures(art)
+	inlineSVGFigures(art, base, fetch)
 
 	// Sub-figures sit in flex rows; their images carry LaTeX point sizes
 	// that would make them tiny.
