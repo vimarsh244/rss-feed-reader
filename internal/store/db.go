@@ -174,6 +174,9 @@ ALTER TABLE items ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE items ADD COLUMN archived_at INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX items_user_archived ON items(user_id, archived, archived_at DESC);
 `,
+	// 4: drop cached validators so every feed is downloaded once more, which
+	// lets InsertItem fix dates that older versions couldn't parse.
+	`UPDATE feeds SET etag = '', last_modified = '';`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

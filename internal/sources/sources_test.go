@@ -1,6 +1,9 @@
 package sources
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParseGitHubRepo(t *testing.T) {
 	cases := map[string][2]string{
@@ -48,5 +51,21 @@ func TestBotThreads(t *testing.T) {
 func TestNormSubject(t *testing.T) {
 	if normSubject("Re: RE: Fwd: [VOTE] Release 1.0") != "[vote] release 1.0" {
 		t.Error(normSubject("Re: RE: Fwd: [VOTE] Release 1.0"))
+	}
+}
+
+func TestLooseDate(t *testing.T) {
+	for in, want := range map[string]string{
+		"Fri, 14 Jul 2023, 13:15:00 -0600": "2023-07-14T13:15:00-06:00",
+		"Mon, 20 Mar 2023, 9:50:00 -0600":  "2023-03-20T09:50:00-06:00",
+		"Fri, 18 Sept 2020 10:30:00 -0600": "2020-09-18T10:30:00-06:00",
+		"2024-02-03":                       "2024-02-03T00:00:00Z",
+	} {
+		if got := looseDate(in); got.Format(time.RFC3339) != want {
+			t.Errorf("looseDate(%q) = %v, want %s", in, got, want)
+		}
+	}
+	if !looseDate("not a date").IsZero() {
+		t.Error("expected zero time")
 	}
 }

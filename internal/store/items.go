@@ -57,10 +57,18 @@ func (s *Store) InsertItem(ctx context.Context, it *Item, updateMeta bool) (int6
 		if updateMeta {
 			s.DB.ExecContext(ctx, `UPDATE items SET meta = ? WHERE feed_id = ? AND guid = ?`, it.Meta, it.FeedID, it.GUID)
 		}
+		s.FixPublished(ctx, it.FeedID, it.GUID, it.PublishedAt)
 		return 0, false, nil
 	}
 	id, _ := res.LastInsertId()
 	return id, true, nil
+}
+
+// FixPublished corrects an item that was stored before its date could be
+// parsed (and so was stamped with the fetch time) once a real, older date is known.
+func (s *Store) FixPublished(ctx context.Context, feedID int64, guid string, published int64) {
+	s.DB.ExecContext(ctx, `UPDATE items SET published_at = ? WHERE feed_id = ? AND guid = ?
+		AND abs(published_at - fetched_at) < 300 AND ? < published_at - 3600`, published, feedID, guid, published)
 }
 
 func (s *Store) SetFullContent(ctx context.Context, itemID int64, html, source, errMsg, image, summary string) error {

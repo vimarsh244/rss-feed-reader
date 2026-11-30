@@ -137,6 +137,10 @@ func ParseFeed(feed *gofeed.Feed, feedURL string) *Result {
 			e.Published = *it.PublishedParsed
 		case it.UpdatedParsed != nil:
 			e.Published = *it.UpdatedParsed
+		case !looseDate(it.Published).IsZero():
+			e.Published = looseDate(it.Published)
+		case !looseDate(it.Updated).IsZero():
+			e.Published = looseDate(it.Updated)
 		default:
 			e.Published = nowT
 		}
@@ -153,6 +157,28 @@ func ParseFeed(feed *gofeed.Feed, feedURL string) *Result {
 		res.Entries = append(res.Entries, e)
 	}
 	return res
+}
+
+// looseDate parses dates that gofeed rejects, such as
+// "Fri, 14 Jul 2023, 13:15:00 -0600" (note the comma after the year).
+func looseDate(s string) time.Time {
+	s = strings.Join(strings.Fields(strings.ReplaceAll(s, ",", " ")), " ")
+	s = strings.Replace(s, " Sept ", " Sep ", 1)
+	if s == "" {
+		return time.Time{}
+	}
+	for _, layout := range []string{
+		"Mon 2 Jan 2006 15:04:05 -0700", "Mon 2 Jan 2006 15:04 -0700", "Mon 2 Jan 2006 15:04:05 MST", "Mon 2 Jan 2006 15:04 MST",
+		"2 Jan 2006 15:04:05 -0700", "2 Jan 2006 15:04 -0700", "2 Jan 2006 15:04:05 MST",
+		"Mon 2 January 2006 15:04:05 -0700", "Mon Jan 2 2006 15:04:05 -0700", "Mon Jan 2 15:04:05 MST 2006",
+		"Mon 2 Jan 2006 15:04:05", "Mon 2 Jan 2006", "2 Jan 2006", "January 2 2006", "Jan 2 2006",
+		"2006-01-02 15:04:05 -0700", "2006-01-02 15:04:05", "2006-01-02",
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
 }
 
 func mediaImage(it *gofeed.Item) string {

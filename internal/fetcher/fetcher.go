@@ -156,11 +156,16 @@ func (s *Service) Refresh(ctx context.Context, f *store.Feed) (int, error) {
 	if len(entries) > 200 {
 		entries = entries[:200]
 	}
-	for _, e := range entries {
+	firstFetch := f.LastFetchedAt == 0
+	for i, e := range entries {
 		if exclude != nil && (exclude.MatchString(e.Title) || exclude.MatchString(e.Author)) {
 			continue
 		}
-		if !cutoff.IsZero() && e.Published.Before(cutoff) {
+		// Skip posts older than the retention window (they'd be deleted, then
+		// re-added as new on the next fetch), except that a newly added feed
+		// keeps its latest few so a quiet blog doesn't show up empty.
+		if !cutoff.IsZero() && e.Published.Before(cutoff) && !(firstFetch && i < 10) {
+			s.Store.FixPublished(ctx, f.ID, truncate(e.GUID, 500), e.Published.Unix())
 			continue
 		}
 		content := sanitize.HTML(e.ContentHTML, firstNonEmpty(e.URL, f.SiteURL))
