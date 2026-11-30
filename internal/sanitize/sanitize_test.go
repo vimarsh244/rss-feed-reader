@@ -32,3 +32,32 @@ func TestPlainToHTML(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+func TestMathML(t *testing.T) {
+	in := `<p>Let <math alttext="x^2" display="inline" onclick="x()"><semantics><msup><mi mathvariant="bold">x</mi><mn>2</mn></msup><annotation encoding="application/x-tex">x^2</annotation></semantics></math>.</p>`
+	got := HTML(in, "https://example.com/")
+	want := `<p>Let <math alttext="x^2" display="inline"><semantics><msup><mi mathvariant="bold">x</mi><mn>2</mn></msup></semantics></math>.</p>`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if txt := Text(in); txt != "Let x2." {
+		t.Errorf("text %q", txt)
+	}
+}
+
+func TestMathMLNoMutationXSS(t *testing.T) {
+	for _, in := range []string{
+		`<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=1 onerror=alert(1)&gt;">`,
+		`<math><mtext><h1><a><h6></a></h6><mglyph><svg><mtext><style><a title="</style><img src onerror=alert(1)>"></style></h1>`,
+		`<math><mi><img src=x onerror=alert(1)></mi><mtext><iframe srcdoc="<script>alert(1)</script>"></iframe></mtext></math>`,
+		`<math href="javascript:alert(1)"><mi xlink:href="javascript:alert(1)">x</mi><maction actiontype="statusline">y</maction></math>`,
+	} {
+		out := HTML(in, "https://example.com/")
+		low := strings.ToLower(out)
+		for _, bad := range []string{"onerror=", "<img", "<style", "<iframe", "javascript:", "srcdoc", "<svg", "<mglyph", "<maction", "href="} {
+			if strings.Contains(low, bad) {
+				t.Errorf("%q survived in %s", bad, out)
+			}
+		}
+	}
+}

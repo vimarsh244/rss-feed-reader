@@ -1,0 +1,134 @@
+package extract
+
+import (
+	"bytes"
+	"errors"
+	"html"
+	"net/url"
+	"strings"
+
+	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/net/html/atom"
+
+	"github.com/vimarsh244/rss-feed-reader/internal/sanitize"
+)
+
+// isArxivHTML reports whether u is arXiv's HTML rendering of a paper
+// (arxiv.org/html/<id>), which is LaTeXML output and gets its own cleanup:
+// readability flattens its equations and drops figures.
+func isArxivHTML(u *url.URL) bool {
+	return u != nil && (u.Host == "arxiv.org" || u.Host == "www.arxiv.org") && strings.HasPrefix(u.Path, "/html/")
+}
+
+// arxivPaper turns an arXiv HTML paper into clean article HTML. Formulas stay
+// as MathML carrying their LaTeX in alttext; the reader typesets them.
+func arxivPaper(body []byte, base *url.URL) (*Result, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	art := doc.Find("article.ltx_document").First()
+	if art.Length() == 0 {
+		return nil, errors.New("not a LaTeXML paper")
+	}
+	title := strings.Join(strings.Fields(art.Find(".ltx_title_document").First().Text()), " ")
+	abstract := strings.Join(strings.Fields(art.Find(".ltx_abstract p").First().Text()), " ")
+
+	art.Find(".ltx_title_document, .ltx_authors, .ltx_dates, .ltx_page_footer, .ltx_ERROR, .ltx_rdf, .package-alerts, button, .sr-only").Remove()
+	art.Find("h6.ltx_title_abstract").ReplaceWithHtml("<h2>Abstract</h2>")
+
+	// Display equations are tables (number cell, padding cells, one cell per
+	// aligned column). Make each row a centred line with its number on the
+	// right. Innermost first, so nested groups come out right.
+	eqs := art.Find("table.ltx_equation, table.ltx_equationgroup, table.ltx_eqn_table")
+	for i := eqs.Length() - 1; i >= 0; i-- {
+		t := eqs.Eq(i)
+		var b strings.Builder
+		t.Find("tr").Each(func(_ int, tr *goquery.Selection) {
+			no := strings.TrimSpace(tr.Find("td.ltx_eqn_eqno").Text())
+			tr.Find("td.ltx_eqn_eqno").Remove()
+			var parts []string
+			tr.Children().Each(func(_ int, td *goquery.Selection) {
+				if h, _ := td.Html(); strings.TrimSpace(h) != "" {
+					parts = append(parts, h)
+				}
+			})
+			if len(parts) == 0 {
+				return
+			}
+			b.WriteString(`<div class="eq"><span class="eq-body">` + strings.Join(parts, " ") + `</span>`)
+			if no != "" {
+				b.WriteString(`<span class="eqno">` + html.EscapeString(no) + `</span>`)
+			}
+			b.WriteString(`</div>`)
+		})
+		t.ReplaceWithHtml(b.String())
+	}
+
+	// Footnotes: LaTeXML repeats the mark inside the note; keep one mark and
+	// show the note inline.
+	art.Find(".ltx_note_content .ltx_note_mark, .ltx_note_content .ltx_tag_note").Remove()
+	art.Find(".ltx_note_outer").Each(func(_ int, s *goquery.Selection) {
+		h, _ := s.Find(".ltx_note_content").Html()
+		s.ReplaceWithHtml(`<span class="fn">` + strings.TrimSpace(h) + `</span>`)
+	})
+
+	// Sub-figures sit in flex rows; their images carry LaTeX point sizes
+	// that would make them tiny.
+	art.Find(".ltx_flex_break").Remove()
+	setClass(art.Find("div.ltx_flex_figure"), "fig-row")
+	setClass(art.Find("div.ltx_flex_cell.ltx_flex_size_1"), "fig-full")
+	setClass(art.Find("div.ltx_flex_cell"), "fig-cell")
+	art.Find("img").RemoveAttr("width").RemoveAttr("height").RemoveAttr("style")
+	setClass(art.Find("ul.ltx_biblist"), "refs")
+
+	// Keep emphasis that LaTeXML expresses only with classes.
+	rename(art.Find("span.ltx_font_bold, .ltx_tag_figure, .ltx_tag_table"), "b", atom.B)
+	rename(art.Find("span.ltx_font_italic"), "i", atom.I)
+	rename(art.Find("span.ltx_font_typewriter"), "code", atom.Code)
+
+	// Citations and cross-references jump within the article; prefix ids so
+	// they can't collide with the app's own.
+	art.Find("[id]").Each(func(_ int, s *goquery.Selection) {
+		id, _ := s.Attr("id")
+		s.SetAttr("id", "ax-"+id)
+	})
+	art.Find(`a[href^="#"]`).Each(func(_ int, s *goquery.Selection) {
+		h, _ := s.Attr("href")
+		if len(h) > 1 {
+			s.SetAttr("href", "#ax-"+h[1:])
+		}
+	})
+
+	raw, err := goquery.OuterHtml(art)
+	if err != nil {
+		return nil, err
+	}
+	clean := sanitize.HTML(raw, base.String())
+	if len(strings.TrimSpace(sanitize.Text(clean))) < minTextLen {
+		return nil, errTooShort
+	}
+	return &Result{
+		HTML:    clean,
+		Source:  "direct",
+		Title:   title,
+		Image:   sanitize.FirstImage(clean),
+		Excerpt: sanitize.Truncate(abstract, 300),
+	}, nil
+}
+
+// setClass replaces the classes of every element in s that still has
+// LaTeXML ones (so an earlier, more specific call wins).
+func setClass(s *goquery.Selection, class string) {
+	s.Each(func(_ int, e *goquery.Selection) {
+		if c, _ := e.Attr("class"); strings.Contains(c, "ltx_") {
+			e.SetAttr("class", class)
+		}
+	})
+}
+
+func rename(s *goquery.Selection, tag string, a atom.Atom) {
+	for _, n := range s.Nodes {
+		n.Data, n.DataAtom = tag, a
+	}
+}

@@ -44,7 +44,7 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 - **GitHub repositories**: merged pull requests (with description, labels and target branch), releases, new issues and commits. You can limit PRs to one base branch.
 - **Hacker News**: front page, best, Show HN, Ask HN, newest, or a keyword search, each with an optional minimum points threshold. Linked articles are downloaded and **comments are readable inline**.
 - **Apache mailing lists** (`dev@kafka.apache.org`, `dev@spark.apache.org`, …) via lists.apache.org. Each discussion thread becomes one entry with its replies inline, and Jira/GitHub bot mail is filtered out by default.
-- **arXiv**: categories and/or keywords. Entries show authors, abstract and categories, with one-click **Read full paper here** (the arXiv HTML version), PDF, and the **alphaXiv** discussion.
+- **arXiv**: categories and/or keywords. Entries show authors, abstract and categories, with one-click **Read full paper here** (the arXiv HTML version), PDF, and the **alphaXiv** discussion. Formulas are typeset with a bundled KaTeX (also in titles and abstracts, and offline), with numbered equations, sub-figures, footnotes and clickable citations.
 
 **Reading without redirects**
 - Full-article extraction (Readability) for feeds that only include summaries, either automatic per feed or on demand.

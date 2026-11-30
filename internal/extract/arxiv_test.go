@@ -1,0 +1,60 @@
+package extract
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
+
+const latexmlPage = `<html><body><nav>menu</nav><article class="ltx_document">
+<h1 class="ltx_title ltx_title_document">A Paper</h1>
+<div class="ltx_authors">Someone</div>
+<div class="ltx_abstract"><h6 class="ltx_title ltx_title_abstract">Abstract</h6><p class="ltx_p">We study things in depth and at length so the text is long enough to count as an article for the extractor, which wants a few hundred characters before it believes a page is real.</p></div>
+<section id="S1" class="ltx_section"><h2 class="ltx_title ltx_title_section"><span class="ltx_tag ltx_tag_section">1 </span>Intro</h2>
+<p class="ltx_p">Let <math id="S1.m1" class="ltx_Math" alttext="x^{2}" display="inline"><semantics><msup><mi>x</mi><mn>2</mn></msup><annotation encoding="application/x-tex">x^{2}</annotation></semantics></math> be given, see <cite class="ltx_cite">[<a href="#bib.bib1" class="ltx_ref">1</a>]</cite>.<span class="ltx_note ltx_role_footnote"><sup class="ltx_note_mark">1</sup><span class="ltx_note_outer"><span class="ltx_note_content"><sup class="ltx_note_mark">1</sup><span class="ltx_tag ltx_tag_note">1</span>A note.</span></span></span></p>
+<table id="S1.E1" class="ltx_equation ltx_eqn_table"><tbody><tr class="ltx_equation ltx_eqn_row">
+<td class="ltx_eqn_cell ltx_eqn_center_padleft"></td>
+<td class="ltx_eqn_cell ltx_align_center"><math alttext="E=mc^{2}" display="block"><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi></mrow><annotation encoding="application/x-tex">E=mc^{2}</annotation></semantics></math></td>
+<td class="ltx_eqn_cell ltx_eqn_center_padright"></td>
+<td rowspan="1" class="ltx_eqn_cell ltx_eqn_eqno"><span class="ltx_tag">(1)</span></td></tr></tbody></table>
+<figure class="ltx_figure"><div class="ltx_flex_figure"><div class="ltx_flex_cell ltx_flex_size_2"><img src="2401.00001v1/a.png" width="110" height="100"></div><div class="ltx_flex_break"></div></div>
+<figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_figure">Figure 1: </span>Pictures.</figcaption></figure>
+</section>
+<section class="ltx_bibliography"><ul class="ltx_biblist"><li id="bib.bib1" class="ltx_bibitem"><span class="ltx_tag">[1]</span> A. Author, A book.</li></ul></section>
+</article></body></html>`
+
+func TestArxivPaper(t *testing.T) {
+	u, _ := url.Parse("https://arxiv.org/html/2401.00001")
+	if !isArxivHTML(u) {
+		t.Fatal("arxiv html url not recognised")
+	}
+	r, err := arxivPaper([]byte(latexmlPage), u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := r.HTML
+	for _, want := range []string{
+		`<h2>Abstract</h2>`,
+		`<math id="ax-S1.m1" alttext="x^{2}" display="inline"><semantics><msup><mi>x</mi><mn>2</mn></msup></semantics></math>`,
+		`<div class="eq"><span class="eq-body"><math alttext="E=mc^{2}" display="block">`,
+		`<span class="eqno">(1)</span>`,
+		`<a href="#ax-bib.bib1"`,
+		`id="ax-bib.bib1"`,
+		`<sup>1</sup><span class="fn">A note.</span>`,
+		`<div class="fig-row"><div class="fig-cell"><img src="https://arxiv.org/html/2401.00001v1/a.png"`,
+		`<b>Figure 1: </b>`,
+		`<ul class="refs">`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("missing %s\n---\n%s", want, h)
+		}
+	}
+	for _, bad := range []string{"annotation", "A Paper", "Someone", "menu", "width=", "target="} {
+		if strings.Contains(h, bad) {
+			t.Errorf("should not contain %q", bad)
+		}
+	}
+	if r.Title != "A Paper" || !strings.HasPrefix(r.Excerpt, "We study") {
+		t.Errorf("title %q excerpt %q", r.Title, r.Excerpt)
+	}
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/microcosm-cc/bluemonday"
+	nethtml "golang.org/x/net/html"
 )
 
 var policy = func() *bluemonday.Policy {
@@ -21,6 +22,19 @@ var policy = func() *bluemonday.Policy {
 	p.AllowAttrs("src", "controls").OnElements("audio")
 	p.AllowAttrs("datetime").OnElements("time")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(language-[\w-]+|hljs[\w -]*|highlight[\w -]*)$`)).OnElements("code", "pre", "div", "span")
+	// Layout hooks set by the arXiv extractor (equations, figure rows, footnotes, references).
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(eq|eq-body|eqno|fig-row|fig-cell|fig-full|fn|refs)$`)).OnElements("div", "span", "ul", "ol")
+	// MathML, so formulas survive (the reader renders them with KaTeX from
+	// alttext, falling back to the browser's own MathML rendering).
+	p.AllowElements(mathElements...)
+	p.AllowNoAttrs().OnElements(mathElements...)
+	p.AllowAttrs("alttext", "display").OnElements("math")
+	p.AllowAttrs("mathvariant", "displaystyle", "scriptlevel", "dir").OnElements(mathElements...)
+	p.AllowAttrs("stretchy", "fence", "separator", "lspace", "rspace", "form", "largeop", "movablelimits",
+		"symmetric", "minsize", "maxsize", "accent", "accentunder", "linethickness", "width", "height", "depth",
+		"voffset", "notation", "columnalign", "rowalign", "columnspacing", "rowspacing", "columnlines", "rowlines",
+		"frame", "rowspan", "columnspan").OnElements(mathElements...)
+	p.SkipElementsContent("annotation", "annotation-xml")
 	p.AllowAttrs("src", "allowfullscreen", "frameborder", "width", "height").
 		Matching(regexp.MustCompile(`^https://(www\.)?(youtube\.com|youtube-nocookie\.com|player\.vimeo\.com|www\.youtube-nocookie\.com)/`)).OnElements("iframe")
 	p.AllowElements("iframe")
@@ -28,6 +42,18 @@ var policy = func() *bluemonday.Policy {
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	p.AllowURLSchemes("http", "https", "mailto")
 	return p
+}()
+
+var mathElements = []string{"math", "semantics", "mrow", "mi", "mo", "mn", "ms", "mtext", "mspace", "msup", "msub",
+	"msubsup", "mfrac", "msqrt", "mroot", "mover", "munder", "munderover", "mtable", "mtr", "mtd", "mlabeledtr",
+	"mstyle", "mpadded", "mphantom", "menclose", "mmultiscripts", "mprescripts", "none", "merror"}
+
+var mathAllowed = func() map[string]bool {
+	m := map[string]bool{}
+	for _, e := range mathElements {
+		m[e] = true
+	}
+	return m
 }()
 
 // HTML sanitizes html and resolves relative URLs against base.
@@ -112,6 +138,19 @@ func postprocess(s string) string {
 	if err != nil {
 		return s
 	}
+	// Inside <math> keep only MathML elements and text. HTML elements there
+	// (via <mtext>, or after namespace tricks) are what mutation-XSS payloads
+	// rely on, so they are flattened to their text.
+	doc.Find("math").Each(func(_ int, m *goquery.Selection) {
+		m.Find("*").Each(func(_ int, e *goquery.Selection) {
+			n := e.Nodes[0]
+			if n.Parent == nil || (n.Namespace == "math" && mathAllowed[n.Data]) {
+				return
+			}
+			n.Parent.InsertBefore(&nethtml.Node{Type: nethtml.TextNode, Data: e.Text()}, n)
+			n.Parent.RemoveChild(n)
+		})
+	})
 	doc.Find("img").SetAttr("loading", "lazy")
 	doc.Find("img").SetAttr("decoding", "async")
 	doc.Find("iframe").Each(func(_ int, s *goquery.Selection) {
@@ -123,6 +162,10 @@ func postprocess(s string) string {
 		s.SetAttr("allowfullscreen", "")
 	})
 	doc.Find("a[href]").Each(func(_ int, s *goquery.Selection) {
+		if h, _ := s.Attr("href"); strings.HasPrefix(h, "#") {
+			s.RemoveAttr("target")
+			return // in-page link (citations, footnotes)
+		}
 		s.SetAttr("target", "_blank")
 		s.SetAttr("rel", "noopener noreferrer")
 	})
@@ -150,7 +193,7 @@ func Text(raw string) string {
 	if err != nil {
 		return strings.TrimSpace(html.UnescapeString(raw))
 	}
-	doc.Find("script, style, noscript").Remove()
+	doc.Find("script, style, noscript, annotation, annotation-xml").Remove()
 	doc.Find("p, br, div, li, h1, h2, h3, h4, h5, h6").Each(func(_ int, s *goquery.Selection) { s.AppendHtml(" ") })
 	return strings.TrimSpace(wsRe.ReplaceAllString(doc.Text(), " "))
 }

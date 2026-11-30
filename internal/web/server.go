@@ -100,6 +100,10 @@ func (s *Server) Handler() http.Handler {
 		b, _ := staticFS.ReadFile("static/sw.js")
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
+		// A worker is bound by the CSP of its own script. It fetches feed
+		// pictures from other sites (to keep them for offline reading), so it
+		// needs connect-src beyond 'self'; the page keeps the strict policy.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https: http:; img-src * data:")
 		w.Write(bytes.ReplaceAll(b, []byte("__VERSION__"), []byte(assetVersion)))
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })

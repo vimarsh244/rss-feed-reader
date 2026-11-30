@@ -649,3 +649,33 @@ details.menu summary::-webkit-details-marker { display: none; }
 /* offline */
 .is-offline #listSub { color: #d97706; }
 .is-offline [data-action="refresh"] { opacity: .4; }
+
+/* math (KaTeX, with the browser's MathML as fallback) */
+.content .katex { font-size: 1.06em; }
+.article-title .katex, .item .katex { font-size: 1em; }
+.content .katex-display { margin: .5em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.content math { font-size: 1.04em; }
+.content math[display="block"] { display: block; overflow-x: auto; margin: .5em 0; }
+
+/* arXiv papers */
+.content .eq { display: flex; align-items: center; gap: 14px; margin: 0 0 1.15em; }
+.content .eq-body { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; text-align: center; padding: 3px 0; scrollbar-width: thin; }
+.content .eq-body .katex-display { margin: 0; overflow: visible; }
+.content .eq-body math[display="block"] { margin: 0; }
+.content .eqno { flex: none; font-family: var(--font-ui); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.content .fig-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: flex-end; }
+.content .fig-cell { flex: 1 1 22%; min-width: 96px; }
+.content .fig-full { flex: 1 1 100%; }
+.content .fig-row img { width: 100%; margin: 0; }
+.content figure img { display: block; margin: 0 auto; }
+.content .fig-row figure { margin-bottom: .6em; }
+.content figcaption { text-align: left; line-height: 1.5; }
+.content figcaption b:first-child { color: var(--text-2); }
+.content .fn { font-size: .84em; color: var(--muted); }
+.content .fn::before { content: " ("; }
+.content .fn::after { content: ")"; }
+.content .refs { list-style: none; padding-left: 0; font-size: .86em; line-height: 1.55; }
+.content .refs li { margin: 0 0 .7em; }
+.content table .katex { font-size: 1em; }
+.content .flash { animation: flash 1.8s ease-out; border-radius: 4px; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 28%, transparent); } to { background: transparent; } }

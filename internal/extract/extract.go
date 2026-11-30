@@ -169,6 +169,11 @@ func (e *Extractor) direct(ctx context.Context, pageURL string) (*Result, error)
 	if ct != "" && !strings.Contains(ct, "html") && !strings.Contains(ct, "xml") {
 		return nil, fmt.Errorf("unsupported content type %q", ct)
 	}
+	if isArxivHTML(resp.Request.URL) {
+		if r, err := arxivPaper(body, resp.Request.URL); err == nil {
+			return r, nil
+		}
+	}
 	return e.parse(body, resp.Request.URL, "direct")
 }
 

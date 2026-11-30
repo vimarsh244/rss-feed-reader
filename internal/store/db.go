@@ -177,6 +177,9 @@ CREATE INDEX items_user_archived ON items(user_id, archived, archived_at DESC);
 	// 4: drop cached validators so every feed is downloaded once more, which
 	// lets InsertItem fix dates that older versions couldn't parse.
 	`UPDATE feeds SET etag = '', last_modified = '';`,
+	// 5: arXiv papers fetched before formulas were kept: fetch them again.
+	`UPDATE items SET full_content = '', extract_source = '', extract_error = ''
+WHERE CASE WHEN json_valid(meta) THEN json_extract(meta, '$.type') END = 'paper' AND (full_content != '' OR extract_error != '');`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

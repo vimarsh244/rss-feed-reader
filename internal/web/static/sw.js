@@ -102,7 +102,21 @@ self.addEventListener("message", (e) => {
   if (d.type === "cache-images") e.waitUntil(prefetchImages(d.urls || []));
   if (d.type === "clear") e.waitUntil(Promise.all([caches.delete(IMAGES), caches.open(SHELL).then((c) => c.delete("/"))]));
   if (d.type === "refresh-shell") e.waitUntil(precache());
+  if (d.type === "cache-katex") e.waitUntil(precacheKatex());
 });
+
+// KaTeX (script, styles and the fonts its styles name), so formulas in saved
+// papers render offline too.
+async function precacheKatex() {
+  try {
+    const cache = await caches.open(SHELL);
+    const css = "/static/katex/katex.min.css?v=" + VERSION;
+    const urls = ["/static/katex/katex.min.js?v=" + VERSION, css];
+    const res = (await cache.match(css)) || (await fetch(css));
+    for (const m of (await res.clone().text()).matchAll(/url\((fonts\/[^)]+)\)/g)) urls.push("/static/katex/" + m[1]);
+    for (const u of urls) if (!(await cache.match(u))) await cache.add(u);
+  } catch (e) { /* next sync tries again */ }
+}
 
 async function prefetchImages(urls) {
   const cache = await caches.open(IMAGES);
