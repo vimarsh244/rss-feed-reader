@@ -149,6 +149,16 @@ func (s *Store) UpdateProfile(ctx context.Context, u *User) error {
 	return err
 }
 
+// RenameUser changes a user's sign-in name. Sessions, feeds and notes are
+// keyed by id, so everything carries over.
+func (s *Store) RenameUser(ctx context.Context, userID int64, username string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE users SET username = ? WHERE id = ?`, strings.TrimSpace(username), userID)
+	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
+		return errors.New("that username is already taken")
+	}
+	return err
+}
+
 func (s *Store) SetPassword(ctx context.Context, userID int64, pw string) error {
 	hash, err := HashPassword(pw)
 	if err != nil {

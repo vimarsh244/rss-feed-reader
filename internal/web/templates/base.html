@@ -1,5 +1,5 @@
 {{define "base"}}<!DOCTYPE html>
-<html lang="en" data-theme="light" data-accent="{{with .Prefs}}{{.Accent}}{{else}}orange{{end}}">
+{{$accent := "orange"}}{{with .Prefs}}{{with .Accent}}{{$accent = .}}{{end}}{{end}}<html lang="en" data-theme="light" data-accent="{{$accent}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/static/icon-512.png">
+<link rel="manifest" href="/manifest.webmanifest?accent={{$accent}}">
+<link rel="icon" href="/icons/{{$accent}}.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/{{$accent}}-512.png">
 <title>{{block "title" .}}{{.SiteName}}{{end}}</title>
 <script>
 (function () {

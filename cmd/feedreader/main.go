@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -103,23 +104,32 @@ func run(log *slog.Logger) error {
 }
 
 // bootstrapAdmin creates (or promotes) the admin account from ADMIN_USERNAME/ADMIN_PASSWORD.
+// It remembers which account that is, so renaming it later in Settings doesn't
+// bring back a second admin under the old name on the next start.
 func bootstrapAdmin(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger) error {
 	if cfg.AdminUsername == "" || cfg.AdminPassword == "" {
 		return nil
 	}
+	const key = "env_admin_id"
 	u, err := st.UserByUsername(ctx, cfg.AdminUsername)
 	if errors.Is(err, store.ErrNotFound) {
-		if _, err := st.CreateUser(ctx, cfg.AdminUsername, cfg.AdminPassword, cfg.AdminEmail, true); err != nil {
+		if v, ok := st.GetSetting(ctx, key); ok {
+			if id, _ := strconv.ParseInt(v, 10, 64); id > 0 {
+				if prev, err := st.UserByID(ctx, id); err == nil {
+					log.Info("admin from environment was renamed; keeping it", "username", prev.Username)
+					return nil
+				}
+			}
+		}
+		u, err = st.CreateUser(ctx, cfg.AdminUsername, cfg.AdminPassword, cfg.AdminEmail, true)
+		if err != nil {
 			return fmt.Errorf("create admin: %w", err)
 		}
 		log.Info("created admin user from environment", "username", cfg.AdminUsername)
-		return nil
-	}
-	if err != nil {
+	} else if err != nil {
 		return err
-	}
-	if !u.IsAdmin {
+	} else if !u.IsAdmin {
 		st.SetAdmin(ctx, u.ID, true)
 	}
-	return nil
+	return st.SetSetting(ctx, key, strconv.FormatInt(u.ID, 10))
 }

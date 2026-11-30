@@ -27,8 +27,8 @@ async function precache() {
     const cache = await caches.open(SHELL);
     const html = await res.clone().text();
     await cache.put("/", res);
-    const urls = new Set(["/manifest.webmanifest", "/static/icon.svg", "/static/icon-512.png"]);
-    for (const m of html.matchAll(/(?:href|src)="(\/static\/[^"]+)"/g)) urls.add(m[1].replace(/&amp;/g, "&"));
+    const urls = new Set();
+    for (const m of html.matchAll(/(?:href|src)="(\/(?:static|icons)\/[^"]+|\/manifest\.webmanifest[^"]*)"/g)) urls.add(m[1].replace(/&amp;/g, "&"));
     await cache.addAll([...urls]);
   } catch (e) { /* offline during install: the next visit fills the cache */ }
 }
@@ -41,7 +41,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     if (req.mode === "navigate" && url.pathname === "/") e.respondWith(appPage(req));
-    else if (url.pathname.startsWith("/static/") || url.pathname === "/manifest.webmanifest") e.respondWith(cacheFirst(req, SHELL));
+    else if (url.pathname.startsWith("/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest") e.respondWith(cacheFirst(req, SHELL));
     return; // the API and other pages go straight to the network
   }
   if (req.destination === "image") e.respondWith(image(req));

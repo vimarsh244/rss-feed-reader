@@ -120,6 +120,12 @@
       <h2><svg><use href="#i-shield"/></svg>Account</h2>
       <p class="muted">Signed in as <b>{{.User.Username}}</b>{{if .User.IsAdmin}} · administrator{{end}}.</p>
       <form method="post" class="form-grid">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="section" value="username">
+        <label>Username<input type="text" name="new_username" value="{{.User.Username}}" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" autocomplete="off" spellcheck="false" required></label>
+        <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+        <div class="span2"><button class="btn">Change username</button></div>
+      </form>
+      <form method="post" class="form-grid">
         <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="section" value="password">
         <input type="text" name="username" value="{{.User.Username}}" autocomplete="username" hidden>
         <label class="span2">Current password<input type="password" name="current" autocomplete="current-password" required></label>

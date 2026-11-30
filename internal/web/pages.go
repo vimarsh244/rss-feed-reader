@@ -156,6 +156,25 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request, u *store
 		p.SwipeRight = swipeAction(r.FormValue("swipe_right"), "archive")
 		s.Store.UpdatePrefs(ctx, u.ID, p)
 		redirectOK(w, r, "/settings", "Reading preferences saved.", "#reading")
+	case "username":
+		name := strings.TrimSpace(r.FormValue("new_username"))
+		if !usernameRe.MatchString(name) {
+			redirectErr(w, r, "/settings", "Usernames are 3–32 characters: letters, numbers, dot, dash or underscore.", "#account")
+			return
+		}
+		if !store.CheckPassword(u.PasswordHash, r.FormValue("current")) {
+			redirectErr(w, r, "/settings", "Your current password is incorrect.", "#account")
+			return
+		}
+		if name == u.Username {
+			redirectOK(w, r, "/settings", "That's already your username.", "#account")
+			return
+		}
+		if err := s.Store.RenameUser(ctx, u.ID, name); err != nil {
+			redirectErr(w, r, "/settings", err.Error(), "#account")
+			return
+		}
+		redirectOK(w, r, "/settings", "Username changed to "+name+". Sign in with it from now on.", "#account")
 	case "password":
 		if !store.CheckPassword(u.PasswordHash, r.FormValue("current")) {
 			redirectErr(w, r, "/settings", "Your current password is incorrect.", "#account")

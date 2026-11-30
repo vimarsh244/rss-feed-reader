@@ -85,12 +85,22 @@ func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(staticFS, "static")
 	fileServer := http.StripPrefix("/static/", http.FileServer(http.FS(static)))
 	mux.Handle("GET /static/", cacheControl(fileServer))
+	mux.HandleFunc("GET /icons/{name}", serveIcon)
+	// The manifest takes the accent from its URL (the page links the signed-in
+	// user's), so the installed app's icon and colour match their choice.
 	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		accent, c := accentOf(r.URL.Query().Get("accent"))
+		ic := "/icons/" + accent
 		w.Header().Set("Content-Type", "application/manifest+json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"name": s.Settings.SiteName(), "short_name": s.Settings.SiteName(), "start_url": "/", "display": "standalone",
-			"background_color": "#000000", "theme_color": "#e8590c",
-			"icons": []map[string]string{{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}, {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}},
+			"id": "/", "name": s.Settings.SiteName(), "short_name": s.Settings.SiteName(), "start_url": "/", "display": "standalone",
+			"background_color": "#000000", "theme_color": c.String(),
+			"icons": []map[string]string{
+				{"src": ic + ".svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+				{"src": ic + "-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+				{"src": ic + "-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+				{"src": ic + "-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+			},
 			// Lets the installed app appear in the phone's share sheet ("Read later").
 			"share_target": map[string]any{"action": "/save", "method": "GET", "params": map[string]string{"title": "title", "text": "text", "url": "url"}},
 		})
