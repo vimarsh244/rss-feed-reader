@@ -143,13 +143,20 @@
       const tb = html('<div class="tabs" role="tablist"></div>');
       tabs.items.forEach((t, i) => {
         const b = html(`<button role="tab">${t.icon ? icon(t.icon) : ""}${esc(t.label)}</button>`);
-        b.onclick = () => { $$("button", tb).forEach((x) => x.classList.remove("on")); b.classList.add("on"); tabs.onSelect(t.id, m); };
+        b.onclick = () => { $$("button", tb).forEach((x) => x.classList.remove("on")); b.classList.add("on"); b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); tabs.onSelect(t.id, m); };
         if (i === (tabs.initial || 0)) b.classList.add("on");
         tb.appendChild(b);
       });
       $(".modal-tabs", bd).appendChild(tb);
     }
     root.appendChild(bd);
+    const tbEl = $(".tabs", bd);
+    if (tbEl) {
+      const edge = () => tbEl.classList.toggle("more", tbEl.scrollLeft + tbEl.clientWidth < tbEl.scrollWidth - 4);
+      tbEl.addEventListener("scroll", edge, { passive: true });
+      $(".on", tbEl)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      edge();
+    }
     setTimeout(() => { const f = $("input:not([type=hidden]):not([type=checkbox]), select, textarea", m.body); f && f.focus(); }, 30);
     return m;
   }
