@@ -4,20 +4,24 @@ A fast, good-looking RSS reader you can self-host as a single Docker container. 
 
 Written in Go with SQLite and a no-build vanilla JS front end, so the image is a ~26 MB, single-binary container that runs its own scheduler (no external cron).
 
-![Reader, light theme](docs/screenshots/reader-light.png)
+![Reader, light theme: an Ars Technica article with the sidebar's nested folders](docs/screenshots/reader-light.png)
 
 <table>
 <tr>
 <td><img src="docs/screenshots/hn-dark.png" alt="Hacker News with inline comments, dark theme"><br><sub>Hacker News: linked article and comments, inline (dark)</sub></td>
-<td><img src="docs/screenshots/github-oled.png" alt="GitHub merged PRs, OLED theme"><br><sub>GitHub merged PRs with labels and branch (OLED black)</sub></td>
+<td><img src="docs/screenshots/github-oled.png" alt="apache/iceberg merged PRs, OLED theme"><br><sub>GitHub: apache/iceberg merged PRs with labels and branch (OLED black)</sub></td>
 </tr>
 <tr>
+<td><img src="docs/screenshots/arxiv-paper.png" alt="Full arXiv paper with typeset formulas"><br><sub>Full arXiv papers in the app: formulas typeset with KaTeX, numbered equations, clickable citations</sub></td>
 <td><img src="docs/screenshots/arxiv-cards.png" alt="arXiv card feed"><br><sub>arXiv in an alphaXiv-style card feed (PDF / alphaXiv / full paper)</sub></td>
-<td><img src="docs/screenshots/apache-light.png" alt="Apache mailing list thread"><br><sub>Apache mailing lists: one entry per thread, replies inline</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/magazine-dark.png" alt="Magazine layout"><br><sub>Magazine layout and nested folders</sub></td>
+<td><img src="docs/screenshots/apache-light.png" alt="Apache Iceberg mailing list thread"><br><sub>Apache mailing lists (dev@iceberg): one entry per thread, replies inline</sub></td>
+<td><img src="docs/screenshots/magazine-dark.png" alt="Magazine layout"><br><sub>Magazine layout</sub></td>
+</tr>
+<tr>
 <td><img src="docs/screenshots/add-modal.png" alt="Add subscription dialog"><br><sub>Add a website, GitHub repo, HN list, mailing list, arXiv or OPML</sub></td>
+<td><img src="docs/screenshots/settings.png" alt="Settings"><br><sub>Settings: email digest, reading &amp; appearance, import/export</sub></td>
 </tr>
 </table>
 
@@ -29,10 +33,9 @@ Written in Go with SQLite and a no-build vanilla JS front end, so the image is a
 </p>
 
 <details>
-<summary>More screenshots: sign-in, settings, admin, dark-mode email</summary>
+<summary>More screenshots: sign-in, admin, dark-mode email</summary>
 
 ![Sign in](docs/screenshots/login.png)
-![Settings](docs/screenshots/settings.png)
 ![Admin panel](docs/screenshots/admin.png)
 <img src="docs/screenshots/email-digest-dark.png" width="420" alt="Email digest in dark mode">
 </details>

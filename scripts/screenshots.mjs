@@ -69,11 +69,19 @@ try {
     await p.waitFor("document.querySelector('.item') || document.querySelector('.empty-state')");
     await sleep(600);
   };
+  // A blog/news article whose full text was fetched and has a picture (some
+  // sites refuse automated requests, which would leave just a teaser).
+  const goodArticle = () => p.eval(`fetch('/api/bootstrap').then(r=>r.json()).then(async b=>{
+    const rss = new Set(b.feeds.filter(f=>f.kind==='rss').map(f=>f.id));
+    const d = await (await fetch('/api/items?view=all&limit=200')).json();
+    const ok = d.items.filter(i=>rss.has(i.feed_id) && i.extract_source && !i.extract_error);
+    return (ok.find(i=>i.image_url) || ok[0] || d.items.find(i=>rss.has(i.feed_id)) || d.items[0]).id;
+  })`);
   const waitReader = async () => { await p.waitFor("document.querySelector('.content') && !document.querySelector('#reader .skeleton')"); await sleep(1500); };
 
   // 1. Desktop, light: All articles with a full article open.
   if (want("reader-light")) {
-    const id = await firstItem(`feed=${await feedId("rss")}`);
+    const id = await goodArticle();
     await openApp(`/?item=${id}`, "light");
     await waitReader();
     await p.shot("reader-light");
@@ -106,6 +114,22 @@ try {
     await waitReader();
     await p.shot("arxiv-cards");
     await setPrefs({ view: "list" });
+  }
+  // 4b. A full arXiv paper with typeset formulas, dark.
+  if (want("arxiv-paper")) {
+    const ax = await feedId("arxiv");
+    const ids = await p.eval(`fetch('/api/items?feed=${ax}&limit=12').then(r=>r.json()).then(d=>d.items.map(i=>i.id))`);
+    for (const id of ids) {
+      await openApp(`/?feed=${ax}&item=${id}`, "dark");
+      await waitReader();
+      await p.eval(`document.querySelector('[data-action=full]')?.click()`);
+      const ok = await p.waitFor("document.querySelectorAll('.content .eq .katex').length > 2", 60000).then(() => true, () => false);
+      if (!ok) continue;
+      await sleep(2000);
+      await p.eval(`(()=>{const e=document.querySelectorAll('.content .eq')[1];const s=document.querySelector('.reader-scroll');s.scrollTop+=e.getBoundingClientRect().top-s.getBoundingClientRect().top-300;})()`);
+      await p.shot("arxiv-paper");
+      break;
+    }
   }
   // 5. Magazine layout, dark.
   if (want("magazine-dark")) {
@@ -164,7 +188,7 @@ try {
     await p.goto(BASE + "/settings"); // leave the email preview (its CSP blocks API calls)
     await openApp(`/?view=all`, "oled");
     await p.shot("mobile-list");
-    const id = await firstItem(`feed=${await feedId("rss")}`);
+    const id = await goodArticle();
     await p.goto(BASE + `/?item=${id}`);
     await waitReader();
     await p.shot("mobile-reader");
